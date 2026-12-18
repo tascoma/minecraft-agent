@@ -1,9 +1,19 @@
 import pytest
 from fastapi.testclient import TestClient
-from pydantic_ai.exceptions import ModelAPIError, ModelHTTPError, UsageLimitExceeded
+from pydantic_ai.exceptions import (
+    ModelAPIError,
+    ModelAuthenticationError,
+    ModelConnectionError,
+    ModelHTTPError,
+    ModelNotFoundError,
+    ModelQuotaExceededError,
+    ModelRateLimitError,
+    UsageLimitExceeded,
+)
 from pydantic_ai.models.function import FunctionModel
 
 from app.agents.agent import agent
+from app.agents.models import ModelConfigError
 from app.core.errors import describe_error
 from app.main import app
 
@@ -11,12 +21,18 @@ from app.main import app
 @pytest.mark.parametrize(
     ('exc', 'status', 'text'),
     [
-        (ModelHTTPError(401, 'claude'), 502, 'API key was rejected'),
-        (ModelHTTPError(400, 'claude', {'message': 'Your credit balance is too low'}), 502, 'out of credits'),
+        (ModelConfigError('PYDANTIC_AI_GATEWAY_API_KEY is not set'), 502, 'PYDANTIC_AI_GATEWAY_API_KEY'),
+        (ModelAuthenticationError('claude', 'bad key'), 502, 'gateway key was rejected'),
+        (ModelHTTPError(401, 'claude'), 502, 'gateway key was rejected'),
+        (ModelQuotaExceededError('claude', 'no credits'), 502, 'out of credits'),
+        (ModelHTTPError(402, 'claude'), 502, 'out of credits'),
+        (ModelNotFoundError('claude', 'no such model'), 502, 'AGENT_MODEL'),
+        (ModelRateLimitError('claude', 'slow down'), 503, 'rate limiting'),
         (ModelHTTPError(429, 'claude'), 503, 'rate limiting'),
         (ModelHTTPError(529, 'claude'), 503, 'overloaded'),
         (ModelHTTPError(404, 'claude'), 502, 'Claude API error 404'),
-        (ModelAPIError('claude', 'connection reset'), 503, "can't reach the Claude API"),
+        (ModelConnectionError('claude', 'connection reset'), 503, "can't reach Claude"),
+        (ModelAPIError('claude', 'connection reset'), 503, "can't reach Claude"),
         (UsageLimitExceeded('too many requests'), 500, 'too many steps'),
         (ValueError('boom'), 500, 'Something went wrong'),
     ],

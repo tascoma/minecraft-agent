@@ -4,7 +4,8 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic_ai.exceptions import ModelRetry
 
-from app.agents.agent import ChatDeps, check_chests, find_item, sort_chests, store_items, take_items
+from app.agents.deps import ChatDeps
+from app.tools import check_chests, find_item, sort_chests, store_items, take_items
 from app.main import app
 from app.schema.chat import BotAction
 from app.services import chests as chests_module
@@ -82,7 +83,7 @@ def test_bot_reports_and_fetches_chests(tmp_path, monkeypatch):
 
 
 def test_progression_tools_queue_actions(tmp_path):
-    from app.agents.agent import (
+    from app.tools import (
         build_nether_portal, enter_portal, mine_for, throw_ender_eye, trade_with_villager, villager_trades,
     )
 

@@ -86,7 +86,7 @@ class ConversationMemory:
     def remember_fallback(
         self, username: str, messages: list[ModelMessage], reply: str, world_id: str | None = None
     ) -> None:
-        """Keep a run that ended without a reply (the route sent `reply` instead): the message and the
+        """Keep a run that ended without a reply (the chat service sent `reply` instead): the message and the
         first round of tool calls and results, then that reply. Drops the empty answers and retries."""
         kept = messages[:1]
         for i, message in enumerate(messages):

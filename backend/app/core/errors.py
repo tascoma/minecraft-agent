@@ -10,10 +10,20 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic_ai.exceptions import (
     ModelAPIError,
+    ModelAuthenticationError,
+    ModelConnectionError,
     ModelHTTPError,
+    ModelNotFoundError,
+    ModelQuotaExceededError,
+    ModelRateLimitError,
+    ModelRequestTimeout,
+    ModelServerError,
+    ModelUnavailableError,
     UnexpectedModelBehavior,
     UsageLimitExceeded,
 )
+
+from app.agents.models import ModelConfigError
 
 logger = logging.getLogger(__name__)
 
@@ -21,10 +31,21 @@ logger = logging.getLogger(__name__)
 def describe_error(exc: Exception) -> tuple[int, str]:
     """HTTP status and chat message for an exception. Messages must fit in one chat line."""
     match exc:
-        case ModelHTTPError(status_code=401 | 403):
-            return 502, 'My Claude API key was rejected. Check ANTHROPIC_API_KEY in .env.'
-        case ModelHTTPError(status_code=400) if 'credit balance' in str(exc.body):
-            return 502, 'The Anthropic account is out of credits.'
+        # pydantic-ai sorts provider errors into these classes; the plain status checks below catch the rest.
+        case ModelConfigError():
+            return 502, 'My AI gateway is not set up. Check PYDANTIC_AI_GATEWAY_API_KEY in backend/.env.'
+        case ModelAuthenticationError() | ModelHTTPError(status_code=401 | 403):
+            return 502, 'My AI gateway key was rejected. Check PYDANTIC_AI_GATEWAY_API_KEY in backend/.env.'
+        case ModelQuotaExceededError() | ModelHTTPError(status_code=402):
+            return 502, 'The AI gateway is out of credits or over its spending limit.'
+        case ModelNotFoundError():
+            return 502, 'The gateway does not offer my model. Check AGENT_MODEL in app/agents/models.py.'
+        case ModelRateLimitError():
+            return 503, 'Claude is rate limiting me. Try again in a moment.'
+        case ModelUnavailableError() | ModelServerError():
+            return 503, 'Claude is overloaded or down right now. Try again in a moment.'
+        case ModelConnectionError() | ModelRequestTimeout():
+            return 503, "I can't reach Claude right now. Check the internet connection."
         case ModelHTTPError(status_code=429):
             return 503, 'Claude is rate limiting me. Try again in a moment.'
         case ModelHTTPError(status_code=status) if status >= 500:
@@ -32,7 +53,7 @@ def describe_error(exc: Exception) -> tuple[int, str]:
         case ModelHTTPError(status_code=status):
             return 502, f'Claude API error {status}. Details are in backend/logs/agent.log.'
         case ModelAPIError():
-            return 503, "I can't reach the Claude API. Check the internet connection."
+            return 503, "I can't reach Claude right now. Check the internet connection."
         case UsageLimitExceeded():
             return 500, 'That took me too many steps, so I gave up.'
         case UnexpectedModelBehavior():

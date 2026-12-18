@@ -1,7 +1,7 @@
 """A spending limit per hour, so idle chatter (or a runaway loop) can't run up the Claude bill.
 
 Each agent run's token usage is priced and added to a rolling one-hour window. Once the window's
-spend reaches the budget, the chat route stops calling Claude until it drops back under, and
+spend reaches the budget, the chat service stops calling Claude until it drops back under, and
 handles only the basic commands itself. In memory only: a restart starts a fresh hour.
 """
 

@@ -2,7 +2,7 @@ from fastapi.testclient import TestClient
 from pydantic_ai.usage import RunUsage
 
 from app.main import app
-from app.routes import chat as chat_route
+from app.services import chat as chat_service
 from app.services.budget import Budget, basic_command, prices_for, run_cost
 
 
@@ -61,7 +61,7 @@ def test_over_budget_chat_skips_the_agent(monkeypatch):
     clock = Clock()
     spent = Budget(0.001, 'claude-haiku-4-5', clock=clock)
     spent.record(RunUsage(input_tokens=10_000))
-    monkeypatch.setattr(chat_route, 'budget', spent)
+    monkeypatch.setattr(chat_service, 'budget', spent)
     client = TestClient(app)
     follow = client.post('/chat', json={'username': 'Steve', 'message': 'follow me closely'}).json()
     assert follow['actions'][0]['type'] == 'follow'

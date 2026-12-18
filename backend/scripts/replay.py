@@ -2,7 +2,7 @@
 """Replay a fixed set of chat messages against the real agent with a stub bot state, to get comparable
 numbers before and after each optimization phase. Calls the real model, so it costs a few cents.
 
-    uv run python backend/scripts/replay.py [--effort low] [--label baseline]
+    cd backend && uv run python scripts/replay.py [--effort low] [--label baseline]
 
 The stub state moves, ages and gets hungry a little between messages. Messages come from backend/scripts/replay-messages.json ("optional": true means answering with no tool
 is also fine). Each is a fresh conversation unless it sets "fresh": false (a follow-up to the message
@@ -34,14 +34,13 @@ def main() -> None:
     if args.effort:
         os.environ['EFFORT'] = args.effort
 
-    from app.routes import chat as chat_route  # imported after the env is set
+    from app.services import chat as chat_service  # imported after the env is set
     from app.schema.chat import ChatRequest
     from app.services.budget import Budget
     from app.services.memory import memory
     from test_world import make_state
 
-    settings = chat_route.settings
-    chat_route.budget = Budget(0, settings.model_name)  # no limit for the replay
+    chat_service.budget = Budget(0, chat_service.AGENT_MODEL)  # no limit for the replay
     log_file = BACKEND / 'logs' / f'replay-{args.label}-{time.strftime("%Y%m%dT%H%M%S")}.log'
     log_file.parent.mkdir(exist_ok=True)
     handler = logging.FileHandler(log_file, encoding='utf-8')
@@ -61,7 +60,7 @@ def main() -> None:
             state = make_state(position={'x': 10 + i * 7, 'y': 64, 'z': -3 - i * 5}, time_of_day=1000 + i * 150, food=20 - i % 7)
             if item.get('fresh', True):
                 memory._conversations.clear()
-            response = await chat_route.chat(ChatRequest(username='Replay', message=item['say'], state=state))
+            response = await chat_service.handle_chat(ChatRequest(username='Replay', message=item['say'], state=state))
             called = [a.type for a in response.actions]
             records = [json.loads(line.split('run ', 1)[1]) for line in log_file.read_text().splitlines()[-1:]]
             tools = records[0]['tools'] if records else []

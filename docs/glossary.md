@@ -80,7 +80,7 @@ The words this project uses for its own building blocks.
 
 **State snapshot**: The bot's current situation, sent with every chat message: world id, health, food, position, dimension, time, weather, inventory, nearby blocks and entities, where the player is, where the bot last died, its current job, what it's fighting and who it's following. Built by `bot/core/state.js`, defined as `BotState` in the schema.
 
-**Skill**: A `SKILL.md` playbook under `skills/` describing how to do something multi-step. The agent only sees each skill's name and description until it decides to load one. Skills are knowledge; tools are actions.
+**Skill**: A `SKILL.md` playbook under `backend/app/skills/` describing how to do something multi-step. The agent only sees each skill's name and description until it decides to load one. Skills are knowledge; tools are actions.
 
 ---
 
@@ -92,7 +92,7 @@ The words this project uses for its own building blocks.
 
 **Anthropic**: The company that makes Claude and runs the Claude API.
 
-**API key**: The secret (`ANTHROPIC_API_KEY` in `.env`) that lets the backend call the Claude API and bills usage to your account. Never commit it.
+**API key**: The secret (`PYDANTIC_AI_GATEWAY_API_KEY` in `backend/.env`) that lets the backend call Claude through Pydantic AI Gateway, which bills the usage. Never commit it.
 
 **Capability**: Pydantic AI's way of bundling instructions, tools and hooks and plugging them into an agent with `capabilities=[...]`. `Skills` is a capability.
 
@@ -106,7 +106,9 @@ The words this project uses for its own building blocks.
 
 **Deps (dependencies)**: Per-request data passed to `agent.run(..., deps=...)` that tools can read and write through `RunContext`. In this project, `ChatDeps`.
 
-**Haiku 5.5**: `claude-haiku-5-5`, Anthropic's cheapest current model at $0.10 per million input tokens and $0.50 per million output tokens (for prompts up to 100k tokens). This project's default model. Set `MODEL_NAME` in `.env` to use another.
+**Gateway (Pydantic AI Gateway)**: Pydantic's service between the backend and the model providers. One key (`PYDANTIC_AI_GATEWAY_API_KEY`) covers Anthropic and others; it forwards each request to the provider and bills the usage. Model names that use it start with `gateway/`.
+
+**Haiku 5.5**: `claude-haiku-5-5`, Anthropic's cheapest current model at $0.10 per million input tokens and $0.50 per million output tokens (for prompts up to 100k tokens). This project's model, chosen as `AGENT_MODEL` in `backend/app/agents/models.py`.
 
 **Harness**: In `pydantic-ai-harness`, a ready-made set of capabilities for an agent. This project uses only its `Skills` capability.
 
@@ -114,11 +116,13 @@ The words this project uses for its own building blocks.
 
 **Instructions**: The standing text that tells the agent who it is and how to behave (a friendly companion, short plain-text replies, follows by default). Sent on every request. Sometimes called a system prompt.
 
+**Logfire (Pydantic Logfire)**: Pydantic's tracing service. With `LOGFIRE_TOKEN` set, each agent run is sent there as a trace: its steps, tool calls, timing, tokens and cost, without what anyone said (`backend/app/core/tracing.py`).
+
 **LLM (large language model)**: An AI model that reads and writes text, such as Claude.
 
 **load_capability**: The tool the `Skills` capability gives the agent to load a skill's full text. You'll see it in `agent.log` when a skill is used.
 
-**Model**: The specific LLM version the agent uses, set by `MODEL_NAME` (default `claude-haiku-5-5`).
+**Model**: The specific LLM version the agent uses: `AGENT_MODEL` in `backend/app/agents/models.py`, written `gateway/<provider>:<model>` (now `gateway/anthropic:claude-haiku-5-5`). It has to stay an Anthropic model, because the prompt caching and effort settings are Anthropic ones.
 
 **Pydantic AI**: The Python framework the agent is built with. It handles the loop of calling the model, running tools and validating output.
 
@@ -128,7 +132,7 @@ The words this project uses for its own building blocks.
 
 **Token**: The unit models read and write in, roughly ¾ of an English word. API usage is billed per token.
 
-**Tool**: A Python function the agent can choose to call, declared with `@agent.tool`. Claude sees its name, docstring and parameters and decides when to use it.
+**Tool**: A Python function the agent can choose to call, kept in `backend/app/tools/` and listed in `ACTION_TOOLS` or `LOOKUP_TOOLS`. Claude sees its name, docstring and parameters and decides when to use it.
 
 **Tool call**: The model asking to run a tool, with arguments. Logged in `agent.log` as `tool call <name>(<args>)`, followed by `tool result`.
 
@@ -164,7 +168,7 @@ The words this project uses for its own building blocks.
 
 ## Backend and tooling
 
-**.env**: The local settings file at the repo root: API key, model, Minecraft host and port, and optionally a world name (`MC_WORLD`). Ignored by git. `.env.example` is the committed template.
+**.env**: The local settings file in `backend/`, read by both the backend and the bot: gateway key, Logfire token, Minecraft host and port, and optionally a world name (`MC_WORLD`). Ignored by git. `.env.example` is the committed template.
 
 **Endpoint**: A URL the backend answers. `POST /chat` takes a chat message and returns a reply and actions; `GET /places` and `GET /chests` give the bot a world's saved places and remembered chests when it joins; `POST /chests` and `DELETE /chests` keep the chest memory up to date; `GET /health` checks the backend is up.
 
