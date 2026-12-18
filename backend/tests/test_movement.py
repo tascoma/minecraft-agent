@@ -3,8 +3,9 @@ from types import SimpleNamespace
 import pytest
 from pydantic_ai.exceptions import ModelRetry
 
-from app.agents.agent import (
-    ChatDeps,
+from app.agents.agent import saved_places
+from app.agents.deps import ChatDeps
+from app.tools import (
     collect,
     make_item,
     come_here,
@@ -14,7 +15,6 @@ from app.agents.agent import (
     go_to_place,
     recover_items,
     save_place,
-    saved_places,
     stay_here,
     teleport_to_player,
 )
@@ -146,7 +146,7 @@ def test_places_are_kept_per_world(tmp_path, monkeypatch):
 
 
 def test_attack_queues_an_action(store):
-    from app.agents.agent import attack
+    from app.tools import attack
 
     c = ctx(store)
     attack(c, target='zombie')
@@ -155,7 +155,7 @@ def test_attack_queues_an_action(store):
 
 
 def test_guard_a_saved_place_or_where_the_player_is(store):
-    from app.agents.agent import guard_area
+    from app.tools import guard_area
 
     store.save(Place(name='home', x=1, y=64, z=2, dimension='overworld'))
     c = ctx(store, player_position={'x': 5, 'y': 70, 'z': 6})
@@ -170,7 +170,7 @@ def test_guard_a_saved_place_or_where_the_player_is(store):
 
 
 def test_farming_tools_queue_actions(store):
-    from app.agents.agent import breed_animals, go_fishing, harvest_crops, hunt, plant_crops, shear_sheep
+    from app.tools import breed_animals, go_fishing, harvest_crops, hunt, plant_crops, shear_sheep
 
     c = ctx(store)
     hunt(c, animal='cow', count=3)
@@ -190,7 +190,7 @@ def test_farming_tools_queue_actions(store):
 
 
 def test_building_tools_queue_actions(store):
-    from app.agents.agent import bridge, build_shelter, light_up_area, pillar_up, place_block
+    from app.tools import bridge, build_shelter, light_up_area, pillar_up, place_block
 
     store.save(Place(name='home', x=1, y=64, z=2, dimension='overworld'))
     c = ctx(store)

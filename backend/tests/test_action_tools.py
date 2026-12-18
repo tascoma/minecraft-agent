@@ -3,7 +3,8 @@ from fastapi.testclient import TestClient
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolReturnPart
 from pydantic_ai.models.function import FunctionModel
 
-from app.agents.agent import ACTION_TOOLS, OUTPUT_TYPES, agent
+from app.agents.agent import OUTPUT_TYPES, agent
+from app.tools import ACTION_TOOLS
 from app.main import app
 
 client = TestClient(app)
@@ -79,7 +80,8 @@ def test_a_mistake_goes_back_to_the_model_which_answers_in_text():
     response = chat('go to the castle', FunctionModel(respond))
     assert response['actions'] == []
     assert response['reply'] == "I don't have a place called castle."
-    retry = [p for m in requests[1] for p in m.parts if p.part_kind == 'retry-prompt']
+    # pydantic-ai sends a ModelRetry from an output tool back as a tool result marked as retried.
+    retry = [p for m in requests[1] for p in m.parts if getattr(p, 'outcome', None) == 'retried']
     assert 'No saved place called "castle"' in retry[0].content
 
 

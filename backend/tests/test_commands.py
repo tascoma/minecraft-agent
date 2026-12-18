@@ -4,8 +4,9 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolReturnPart
 
-from app.agents import agent as agent_module
-from app.agents.agent import ChatDeps, agent
+from app.agents.agent import agent
+from app.agents.deps import ChatDeps
+from app.tools import come_here, follow_player, stay_here
 from app.main import app
 from app.services.commands import COMMANDS, asks_about_spend, exact_command, is_small_talk
 from app.services.memory import memory
@@ -131,9 +132,9 @@ def test_fast_command_text_matches_what_the_tools_say():
     deps = ChatDeps(username='Steve')
     ctx = SimpleNamespace(deps=deps)
     tools = {
-        'stay_here': agent_module.stay_here,
-        'follow_player': agent_module.follow_player,
-        'come_here': agent_module.come_here,
+        'stay_here': stay_here,
+        'follow_player': follow_player,
+        'come_here': come_here,
     }
     for spec in COMMANDS.values():
         assert tools[spec.tool](ctx) == spec.tool_result.format(username='Steve')
@@ -170,12 +171,12 @@ def test_other_questions_are_not_spend_questions(message):
 def test_spend_question_is_answered_from_the_budget_without_the_agent(monkeypatch):
     from pydantic_ai.usage import RunUsage
 
-    from app.routes import chat as chat_route
+    from app.services import chat as chat_service
     from app.services.budget import Budget
 
     spent = Budget(0.5, 'claude-haiku-5-5')
     spent.record(RunUsage(input_tokens=1_000_000))  # $0.10
-    monkeypatch.setattr(chat_route, 'budget', spent)
+    monkeypatch.setattr(chat_service, 'budget', spent)
     with agent.override(model=FunctionModel(agent_must_not_run)):
         response = client.post('/chat', json={'username': 'Steve', 'message': 'how much have you spent?'}).json()
     assert response['reply'] == "I've spent about $0.10 of my $0.50 hourly budget in the last hour."
@@ -183,7 +184,7 @@ def test_spend_question_is_answered_from_the_budget_without_the_agent(monkeypatc
 
 
 def test_amounts_keep_their_digits_when_small():
-    from app.routes.chat import spent_phrase
+    from app.services.chat import spent_phrase
 
     assert [spent_phrase(x) for x in (0, 0.00004, 0.0042, 0.0099, 0.01, 0.1, 0.5)] == [
         'nothing', 'less than $0.0001', 'about $0.0042', 'about $0.0099', 'about $0.01', 'about $0.10', 'about $0.50'
@@ -193,15 +194,15 @@ def test_amounts_keep_their_digits_when_small():
 def test_spend_answer_says_when_the_budget_is_used_up_or_unlimited(monkeypatch):
     from pydantic_ai.usage import RunUsage
 
-    from app.routes import chat as chat_route
+    from app.services import chat as chat_service
     from app.services.budget import Budget
 
     used_up = Budget(0.05, 'claude-haiku-5-5')
     used_up.record(RunUsage(input_tokens=1_000_000))
-    monkeypatch.setattr(chat_route, 'budget', used_up)
-    assert 'only follow, stay and come for about' in chat_route.spend_reply()
-    monkeypatch.setattr(chat_route, 'budget', Budget(0, 'claude-haiku-5-5'))
-    assert 'no limit set' in chat_route.spend_reply()
+    monkeypatch.setattr(chat_service, 'budget', used_up)
+    assert 'only follow, stay and come for about' in chat_service.spend_reply()
+    monkeypatch.setattr(chat_service, 'budget', Budget(0, 'claude-haiku-5-5'))
+    assert 'no limit set' in chat_service.spend_reply()
 
 
 def test_spend_exchange_is_remembered_so_a_follow_up_makes_sense():

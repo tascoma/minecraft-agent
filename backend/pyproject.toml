@@ -5,10 +5,11 @@ description = "A Claude-powered companion that plays Minecraft with you."
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
-    "fastapi[standard]>=0.142.2",
-    "pydantic-ai-harness[skills]>=0.54.0",
-    "pydantic-ai-slim[anthropic]==2.54.0",
-    "pydantic-settings>=2.15.0",
+    "fastapi[standard]>=0.168.3",
+    "logfire>=6.2.0",
+    "pydantic-ai-harness[skills]>=0.82.0",
+    "pydantic-ai-slim[anthropic]>=2.82.0",
+    "pydantic-settings>=2.16.4",
 ]
 
 [dependency-groups]

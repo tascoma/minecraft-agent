@@ -7,7 +7,7 @@ from pydantic_ai.models.function import FunctionModel
 
 from app.agents.agent import agent
 from app.main import app
-from app.routes import chat as chat_route
+from app.services import chat as chat_service
 
 FAILED_JOB = {'kind': 'job', 'text': 'getting 20 iron: I only got 3 raw iron.', 'react': True, 'player': 'Steve'}
 
@@ -18,7 +18,7 @@ def client(tmp_path, monkeypatch):
 
     monkeypatch.setattr(files, 'get_settings', lambda: SimpleNamespace(data_dir=tmp_path))
     journal.get_journal.cache_clear()
-    monkeypatch.setattr(chat_route, 'last_reaction', float('-inf'))
+    monkeypatch.setattr(chat_service, 'last_reaction', float('-inf'))
     yield TestClient(app)
     journal.get_journal.cache_clear()
 
@@ -29,7 +29,7 @@ def says(text):
 
 
 def react(monkeypatch, on=True):
-    monkeypatch.setattr(chat_route, 'settings', SimpleNamespace(react_to_events=on, react_min_gap_s=120, model_name='test-model', effort=None, mc_username='Claude'))
+    monkeypatch.setattr(chat_service, 'settings', SimpleNamespace(react_to_events=on, react_min_gap_s=120, effort=None, mc_username='Claude'))
 
 
 def test_events_are_only_recorded_when_reactions_are_off(client, monkeypatch):

@@ -6,7 +6,7 @@ from pydantic_ai.messages import ModelResponse, TextPart, ThinkingPart, ToolCall
 from pydantic_ai.usage import RunUsage
 
 from app.main import app
-from app.routes import chat as chat_route
+from app.services import chat as chat_service
 from app.services.budget import Budget
 from app.services.runlog import log_run
 
@@ -39,7 +39,7 @@ def test_over_budget_chats_are_logged_too(caplog, monkeypatch):
     caplog.set_level(logging.INFO, logger='app.run')
     spent = Budget(0.001, 'claude-haiku-5-5')
     spent.record(RunUsage(input_tokens=1_000_000))
-    monkeypatch.setattr(chat_route, 'budget', spent)
+    monkeypatch.setattr(chat_service, 'budget', spent)
     TestClient(app).post('/chat', json={'username': 'Steve', 'message': 'make a pickaxe'})
     [record] = run_records(caplog)
     assert record['kind'] == 'over_budget' and record['requests'] == 0
@@ -58,7 +58,7 @@ def test_token_report_sums_run_lines(tmp_path):
     log = tmp_path / 'agent.log'
     log.write_text(
         f'2026-10-13 18:45:43,529 INFO app.run: run {json.dumps(record)}\n'
-        '2026-10-13 18:45:44,000 INFO app.routes.chat: something else\n'
+        '2026-10-13 18:45:44,000 INFO app.services.chat: something else\n'
     )
     runs = module.read_runs([log])
     assert len(runs) == 1

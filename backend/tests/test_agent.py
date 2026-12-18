@@ -1,7 +1,9 @@
 import pytest
 from pydantic_ai.models.test import TestModel
 
-from app.agents.agent import NO_STATE, ChatDeps, agent
+from app.agents.agent import agent
+from app.agents.deps import ChatDeps
+from app.tools import NO_STATE
 from tests.test_world import make_state
 
 pytestmark = pytest.mark.anyio
@@ -62,7 +64,7 @@ async def test_status_leads_the_message_and_stays_out_of_the_instructions():
 async def test_tool_definitions_stay_under_their_size_limit():
     """Every tool is sent on every request, so each one adds tokens to every message. This fails when the
     definitions grow past the limit; raise the limit on purpose, after measuring with
-    `uv run python backend/scripts/count-prompt-tokens.py`, not to make the test pass.
+    `cd backend && uv run python scripts/count-prompt-tokens.py`, not to make the test pass.
 
     Measured 2026-10-14 with count_tokens on Haiku 5.5: 7,287 tokens for 16,878 characters of JSON (2.32
     characters per token). The limit is about 8,000 tokens, so a handful of tools or a long new description

@@ -1,26 +1,28 @@
 #!/usr/bin/env python3
 """Measure what each part of the agent's prompt costs, with Anthropic's free count_tokens endpoint.
 
-    uv run python backend/scripts/count-prompt-tokens.py
+    cd backend && uv run python scripts/count-prompt-tokens.py
 
 Runs the agent once against a stub model to capture the tool definitions and instructions it would
 send, then counts them separately: the tools alone, the instructions, and the status line a
-typical state adds. Needs ANTHROPIC_API_KEY (from .env). Fills in the table in
+typical state adds. Counts through the Pydantic AI Gateway (PYDANTIC_AI_GATEWAY_API_KEY in
+backend/.env); if the gateway won't count tokens, set ANTHROPIC_API_KEY in the shell to ask Anthropic directly. Fills in the table in
 docs/plans/archive/optimization-plan.md.
 """
 import asyncio
+import os
 import sys
 from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(BACKEND), str(BACKEND / 'tests')]
 
-from anthropic import Anthropic  # noqa: E402
+from anthropic import AsyncAnthropic  # noqa: E402
 from pydantic_ai.messages import ModelResponse, TextPart  # noqa: E402
 from pydantic_ai.models.function import AgentInfo, FunctionModel  # noqa: E402
 
-from app.agents.agent import OUTPUT_TYPES, ChatDeps, agent  # noqa: E402
-from app.core.config import get_settings  # noqa: E402
+from app.agents.agent import OUTPUT_TYPES, agent, agent_model  # noqa: E402
+from app.agents.deps import ChatDeps  # noqa: E402
 from app.services import world  # noqa: E402
 from test_world import make_state  # noqa: E402
 
@@ -43,29 +45,37 @@ async def capture(deps: ChatDeps) -> tuple[list[dict], str]:
     return seen['tools'], seen['instructions']
 
 
-def main() -> None:
-    settings = get_settings()
-    client = Anthropic(api_key=settings.anthropic_api_key.get_secret_value())
-    model = settings.model_name
+def anthropic_client() -> tuple[AsyncAnthropic, str, str]:
+    """A client for count_tokens, the model name, and where the requests go."""
+    gateway_model = agent_model()
+    if key := os.environ.get('ANTHROPIC_API_KEY'):
+        return AsyncAnthropic(api_key=key), gateway_model.model_name, 'Anthropic'
+    # The gateway model's own client: the gateway's Anthropic route, with the gateway key.
+    return gateway_model.client, gateway_model.model_name, 'Pydantic AI Gateway'
 
-    def count(*, tools=None, system: str | None = None) -> int:
+
+async def main() -> None:
+    client, model, via = anthropic_client()
+
+    async def count(*, tools=None, system: str | None = None) -> int:
         kwargs = {'tools': tools} if tools else {}
         if system:
             kwargs['system'] = system
-        return client.messages.count_tokens(model=model, messages=[{'role': 'user', 'content': 'hi'}], **kwargs).input_tokens
+        result = await client.messages.count_tokens(model=model, messages=[{'role': 'user', 'content': 'hi'}], **kwargs)
+        return result.input_tokens
 
-    tools, instructions = asyncio.run(capture(ChatDeps(username='Steve', state=make_state())))
+    tools, instructions = await capture(ChatDeps(username='Steve', state=make_state()))
     status = world.describe_status(make_state())
-    baseline = count()
+    baseline = await count()
     rows = [
-        (f'Tool definitions ({len(tools)} tools)', count(tools=tools) - baseline),
-        ('Instructions (cached; they change only with notes, places, chests, events)', count(system=instructions) - baseline),
-        ('A typical status line (leads each message, so it is not cached)', count(system=status) - baseline),
+        (f'Tool definitions ({len(tools)} tools)', await count(tools=tools) - baseline),
+        ('Instructions (cached; they change only with notes, places, chests, events)', await count(system=instructions) - baseline),
+        ('A typical status line (leads each message, so it is not cached)', await count(system=status) - baseline),
     ]
-    print(f'Model: {model}\n')
+    print(f'Model: {model} (counted by {via})\n')
     for name, tokens in rows:
         print(f'{tokens:>7,}  {name}')
 
 
 if __name__ == '__main__':
-    main()
+    asyncio.run(main())

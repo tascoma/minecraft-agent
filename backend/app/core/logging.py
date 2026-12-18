@@ -1,9 +1,9 @@
 import logging
 from logging.handlers import RotatingFileHandler
 
-from app.core.config import REPO_ROOT
+from app.core.config import BACKEND_DIR
 
-LOG_DIR = REPO_ROOT / 'backend' / 'logs'
+LOG_DIR = BACKEND_DIR / 'logs'
 LOG_FORMAT = '%(asctime)s %(levelname)s %(name)s: %(message)s'
 
 

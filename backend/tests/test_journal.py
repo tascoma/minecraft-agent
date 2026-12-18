@@ -2,7 +2,9 @@ from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
-from app.agents.agent import ChatDeps, forget_note, notes, recall, recent_events, remember_note
+from app.agents.agent import notes, recent_events
+from app.agents.deps import ChatDeps
+from app.tools import forget_note, recall, remember_note
 from app.main import app
 from app.services.journal import Event, Journal, ago
 from tests.test_world import make_state

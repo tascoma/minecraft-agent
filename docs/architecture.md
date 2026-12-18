@@ -23,7 +23,7 @@ flowchart TB
         agent["Pydantic AI agent"]
         tools["Tools<br/>movement, lookups, jobs,<br/>combat, farming, building, storage"]
         memory[("Per-world memory<br/>places, chests")]
-        skills["Skills<br/>skills/*/SKILL.md"]
+        skills["Skills<br/>app/skills/*/SKILL.md"]
     end
 
     CLAUDE["Claude API<br/>(Haiku 5.5)"]
@@ -63,7 +63,7 @@ These words get mixed up easily, so here's what each means in this project.
 
 ### Agent
 
-The **agent** is the decision-maker: one `pydantic_ai.Agent` in `backend/app/agents/agent.py`. On each run it gets:
+The **agent** is the decision-maker: one `pydantic_ai.Agent` in `backend/app/agents/agent.py`, with its tools in `backend/app/tools/`. It has no model of its own: each run is given `get_model(AGENT_MODEL)` from `backend/app/agents/models.py`, a `gateway/anthropic:...` model reached through Pydantic AI Gateway, so tests can swap in a fake with `agent.override(model=...)`. On each run it gets:
 
 - **Instructions**: who it is (a friendly companion) and how to reply (short, plain text).
 - **The message**: `"TScoms23: follow me"`.
@@ -96,10 +96,10 @@ A tool should be **one clear action** with a description precise enough for Clau
 
 ### Skill
 
-A **skill** is knowledge, not code: a `SKILL.md` file under `skills/` describing *how* to do something multi-step, such as surviving the first night or getting iron gear.
+A **skill** is knowledge, not code: a `SKILL.md` file under `backend/app/skills/` describing *how* to do something multi-step, such as surviving the first night or getting iron gear.
 
 ```
-skills/
+backend/app/skills/
   survive-first-night/
     SKILL.md      ← name + description in frontmatter, then the playbook
 ```
@@ -158,7 +158,7 @@ flowchart TB
     F["Functionality<br/>what the player experiences"]
     F -->|"built from"| R["Reflexes<br/>bot/, automatic, free"]
     F -->|"built from"| T["Tools<br/>backend/, chosen by agent"]
-    F -->|"guided by"| S["Skills<br/>skills/, playbooks"]
+    F -->|"guided by"| S["Skills<br/>app/skills/, playbooks"]
     A["Agent"] -->|"calls"| T
     A -->|"loads"| S
     A -->|"turns on/off"| R
@@ -245,12 +245,21 @@ bot/
   scripts/                   in-game checks with a second player (npm run check:*)
   patches/                   fixes to npm packages, applied by patch-package on npm install
 backend/app/
-  main.py                    FastAPI app, sets up logging at startup
-  core/config.py             settings from .env (model, API key, ports)
+  main.py                    FastAPI app; sets up logging, tracing and the model at startup
+  core/config.py             settings from backend/.env (gateway key, Logfire token, ports)
   core/logging.py            writes backend/logs/agent.log
+  core/tracing.py            sends traces of agent runs to Logfire when LOGFIRE_TOKEN is set (no message content)
   core/errors.py             turns failures into chat-friendly error messages
-  agents/agent.py            the agent, ChatDeps, and its tools
-  routes/chat.py             POST /chat: runs the agent, logs, returns reply + actions; GET /places; /chests
+  agents/agent.py            the agent, its instructions, and OUTPUT_TYPES; no model of its own
+  agents/models.py           AGENT_MODEL and get_model(): every model goes through Pydantic AI Gateway
+  agents/deps.py             ChatDeps: who's talking, the bot's state, the world's stores
+  tools/__init__.py          ACTION_TOOLS and LOOKUP_TOOLS, in prompt order
+  tools/<group>.py           tools by kind: movement, gathering, combat, farming, building,
+                             storage, travel, trading, memory, places, lookup
+  tools/common.py            NO_STATE and saved-place helpers
+  skills/<name>/SKILL.md     playbooks the agent loads on demand
+  routes/chat.py             thin HTTP endpoints: POST /chat, POST /events, GET /places, /chests
+  services/chat.py           handles chat and events: answers without the agent, the budget, agent runs and replies
   services/world.py          turns the bot's state snapshot into text for the agent
   services/places.py         named places, saved per world to backend/data/worlds/<id>/places.json
   services/chests.py         chest contents, saved per world to backend/data/worlds/<id>/chests.json
@@ -261,8 +270,8 @@ backend/app/
   services/memory.py         each player's recent exchanges per world, in memory only
   schema/chat.py             ChatRequest, ChatResponse, BotAction, BotState
 backend/data/                things the agent remembers between runs, per world (gitignored)
-skills/
-  <name>/SKILL.md            playbooks the agent loads on demand
+backend/.env                 settings for the backend and the bot (gitignored; template in .env.example)
+backend/pyproject.toml       Python project and deps (uv)
 backend/logs/
   agent.log                  agent runs: messages, tool calls, replies, tokens
   bot.log                    bot actions: joins, chat, movement, reflexes, jobs and blocks dug, deaths, errors
@@ -310,14 +319,14 @@ When adding an action, change both sides together: add the type to `BotAction` i
 |---|---|
 | Must it react within a second, or run constantly? | A **reflex** in `bot/` |
 | Does the player ask for it, or does it need judgment? | A **tool** in the backend, plus an action handler in the bot |
-| Is it a multi-step plan or game knowledge? | A **skill** in `skills/` |
+| Is it a multi-step plan or game knowledge? | A **skill** in `backend/app/skills/` |
 | Does it need to know the world state? | Add it to the snapshot in `bot/core/state.js` and `BotState` in `schema/chat.py` |
 
 Most functionalities need two or three of these. A typical new action:
 
 1. Bot: implement it with Mineflayer, usually as a job in `bot/jobs/` (e.g. `gathering.collect({ item, count })`).
 2. Schema: add the action type to `BotAction`.
-3. Backend: add a tool that appends the action, with a clear docstring.
+3. Backend: add a tool that appends the action, with a clear docstring, in the matching module of `app/tools/`, and add it to `ACTION_TOOLS` in `app/tools/__init__.py`.
 4. Bot: handle the new type in `dispatch` in `bot/index.js`.
 5. Optionally, add or update a skill that uses the tool in a larger plan.
 
@@ -351,7 +360,7 @@ flowchart LR
 2. **State snapshot** ✅. Each request includes health, hunger, position, time, inventory and nearby points of interest, so the agent decides with real information instead of guessing.
 3. **Events endpoint.** *Done.* `POST /events` records jobs finished, deaths and trips in the journal, which the agent reads on its next message. The bot marks failed jobs and deaths as worth a reaction; with `REACT_TO_EVENTS=true` the backend then runs the agent on an `[Event]` message (it may reply SKIP), at most every 2 minutes and within the budget, and the reply and actions go back to the bot like a chat reply.
 4. **Memory.** Named places and chest contents are done (`services/places.py`, `services/chests.py`); the bot reports a chest each time it opens one (`POST /chests`), loads them on join (`GET /chests`) and reports chests it finds gone (`DELETE /chests`). It also remembers where it last died, in memory only. Notes the player asks it to keep, and a journal of what happened, are in `services/journal.py`; the agent sees the notes and the last few events on every message, and searches older ones with `recall`.
-5. **Tool groups.** The agent now has 45 tools, all sent on every request. Grouping them (movement, gathering, crafting, combat, farming, building, storage) into toolsets or capabilities would keep the list readable and could let the agent load groups only when needed, which also saves tokens.
+5. **Tool groups.** The agent now has 45 tools, all sent on every request. The code is already split by group in `backend/app/tools/` (movement, gathering, combat, farming, building, storage and more). Turning those groups into toolsets or capabilities could let the agent load groups only when needed, which would save tokens.
 
 ---
 
