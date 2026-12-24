@@ -259,6 +259,7 @@ backend/app/
   tools/common.py            NO_STATE and saved-place helpers
   skills/<name>/SKILL.md     playbooks the agent loads on demand
   routes/chat.py             thin HTTP endpoints: POST /chat, POST /events, GET /places, /chests
+  routes/health.py           GET /health: the backend is up
   services/chat.py           handles chat and events: answers without the agent, the budget, agent runs and replies
   services/world.py          turns the bot's state snapshot into text for the agent
   services/places.py         named places, saved per world to backend/data/worlds/<id>/places.json
