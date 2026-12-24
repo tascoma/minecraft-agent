@@ -9,6 +9,8 @@ BACKEND_DIR = REPO_ROOT / 'backend'
 
 
 class Settings(BaseSettings):
+    """App settings, read from environment variables and backend/.env."""
+
     model_config = SettingsConfigDict(
         env_file=BACKEND_DIR / '.env',
         env_file_encoding='utf-8',
@@ -16,6 +18,12 @@ class Settings(BaseSettings):
     )
 
     app_name: str = 'minecraft-agent'
+    log_level: str = 'INFO'
+
+    # Used by `python -m app.main`. The bot's BACKEND_URL has to match.
+    host: str = '127.0.0.1'
+    port: int = 8000
+    reload: bool = False  # set RELOAD=true in .env to restart on code changes
 
     # Pydantic AI Gateway key, for the model in app/agents/models.py.
     pydantic_ai_gateway_api_key: SecretStr | None = None
@@ -43,10 +51,6 @@ class Settings(BaseSettings):
     # every react_min_gap_s seconds.
     react_to_events: bool = False
     react_min_gap_s: float = 120
-
-    host: str = '127.0.0.1'
-    port: int = 8000
-    reload: bool = True
 
 
 @lru_cache

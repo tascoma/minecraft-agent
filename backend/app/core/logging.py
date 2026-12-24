@@ -7,7 +7,7 @@ LOG_DIR = BACKEND_DIR / 'logs'
 LOG_FORMAT = '%(asctime)s %(levelname)s %(name)s: %(message)s'
 
 
-def setup_logging() -> None:
+def setup_logging(level: str = 'INFO') -> None:
     """Send `app.*` logs to backend/logs/agent.log (rotated at 5 MB) and the console."""
     LOG_DIR.mkdir(exist_ok=True)
     formatter = logging.Formatter(LOG_FORMAT)
@@ -21,4 +21,4 @@ def setup_logging() -> None:
     logger.handlers.clear()
     logger.addHandler(file_handler)
     logger.addHandler(console_handler)
-    logger.setLevel(logging.INFO)
+    logger.setLevel(level.upper())
