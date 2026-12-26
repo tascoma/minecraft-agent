@@ -1,7 +1,7 @@
 """What each agent run gets: who is talking, the bot's state, and the stores of the world it is in."""
 from dataclasses import dataclass, field
 
-from app.schema.chat import BotAction, BotState
+from app.schemas.chat import BotAction, BotState
 from app.services.chests import ChestStore, get_chest_store
 from app.services.journal import Journal, get_journal
 from app.services.places import PlaceStore, get_place_store

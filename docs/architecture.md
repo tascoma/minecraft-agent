@@ -269,7 +269,7 @@ backend/app/
   services/commands.py       exact commands and small talk answered without the agent, at any time
   services/files.py          per-world data file paths and safe JSON writes
   services/memory.py         each player's recent exchanges per world, in memory only
-  schema/chat.py             ChatRequest, ChatResponse, BotAction, BotState
+  schemas/chat.py            ChatRequest, ChatResponse, BotAction, BotState
 backend/data/                things the agent remembers between runs, per world (gitignored)
 backend/.env                 settings for the backend and the bot (gitignored; template in .env.example)
 backend/pyproject.toml       Python project and deps (uv)
@@ -299,7 +299,7 @@ Chat goes through `POST /chat` (below). Besides that, the bot fetches saved plac
 // response (backend → bot)
 { "reply": "Got it!", "actions": [{ "type": "stay", "username": null }],
   "protected_places": [{ "x": -593, "y": 97, "z": -193, "dimension": "overworld" }] }
-// action types (fields in the BotAction docstring, schema/chat.py):
+// action types (fields in the BotAction docstring, schemas/chat.py):
 //   moving:   follow, stay, come, goto, teleport, recover
 //   jobs:     collect, give, make, attack, guard
 //   farming:  hunt, harvest, plant, breed, fish, shear
@@ -310,7 +310,7 @@ Chat goes through `POST /chat` (below). Besides that, the bot fetches saved plac
 
 When something fails, the backend answers with an error status and `{ "error": "Claude is rate limiting me. Try again in a moment." }`. The message is written for the player (`app/core/errors.py`). The bot says it in chat as `Error: ...` and writes the full details to the logs. The bot reports its own failures the same way: backend unreachable or slow, an action that throws, an unexpected crash. Repeats of the same error are muted for 10 seconds.
 
-When adding an action, change both sides together: add the type to `BotAction` in `schema/chat.py` and handle it in `dispatch` in `bot/index.js` (usually by calling a job in `bot/jobs/`). The bot logs a warning for any action type it doesn't know.
+When adding an action, change both sides together: add the type to `BotAction` in `schemas/chat.py` and handle it in `dispatch` in `bot/index.js` (usually by calling a job in `bot/jobs/`). The bot logs a warning for any action type it doesn't know.
 
 ---
 
@@ -321,7 +321,7 @@ When adding an action, change both sides together: add the type to `BotAction` i
 | Must it react within a second, or run constantly? | A **reflex** in `bot/` |
 | Does the player ask for it, or does it need judgment? | A **tool** in the backend, plus an action handler in the bot |
 | Is it a multi-step plan or game knowledge? | A **skill** in `backend/app/skills/` |
-| Does it need to know the world state? | Add it to the snapshot in `bot/core/state.js` and `BotState` in `schema/chat.py` |
+| Does it need to know the world state? | Add it to the snapshot in `bot/core/state.js` and `BotState` in `schemas/chat.py` |
 
 Most functionalities need two or three of these. A typical new action:
 

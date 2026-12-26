@@ -5,7 +5,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, TypeAdapter
 
-from app.schema.chat import ProtectedSpot
+from app.schemas.chat import ProtectedSpot
 from app.services.files import world_file, write_json
 
 

@@ -21,7 +21,7 @@ from app.agents.agent import OUTPUT_TYPES, agent, agent_model
 from app.agents.models import AGENT_MODEL
 from app.agents.deps import ChatDeps
 from app.tools import NO_STATE
-from app.schema.chat import BotAction, BotState, ChatRequest, ChatResponse, EventReport
+from app.schemas.chat import BotAction, BotState, ChatRequest, ChatResponse, EventReport
 from app.services import world
 from app.services.memory import memory
 from app.core.config import get_settings

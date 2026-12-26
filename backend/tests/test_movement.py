@@ -18,7 +18,7 @@ from app.tools import (
     stay_here,
     teleport_to_player,
 )
-from app.schema.chat import BotAction, ProtectedSpot
+from app.schemas.chat import BotAction, ProtectedSpot
 from app.services.places import protected_spots
 from app.services.places import Place, PlaceStore
 from tests.test_world import make_state

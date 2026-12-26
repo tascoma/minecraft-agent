@@ -10,7 +10,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, TypeAdapter
 
-from app.schema.chat import Position
+from app.schemas.chat import Position
 from app.services.files import world_file, write_json
 
 

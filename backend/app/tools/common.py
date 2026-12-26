@@ -2,7 +2,7 @@
 from pydantic_ai import RunContext
 
 from app.agents.deps import ChatDeps
-from app.schema.chat import BotAction
+from app.schemas.chat import BotAction
 from app.services import world
 from app.services.places import Place
 

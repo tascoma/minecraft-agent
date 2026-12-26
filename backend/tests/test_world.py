@@ -1,4 +1,4 @@
-from app.schema.chat import BotState
+from app.schemas.chat import BotState
 from app.services import world
 
 

@@ -3,7 +3,7 @@ from pydantic_ai import RunContext
 from pydantic_ai.exceptions import ModelRetry
 
 from app.agents.deps import ChatDeps
-from app.schema.chat import BotAction
+from app.schemas.chat import BotAction
 from app.services import world
 from app.tools.common import NO_STATE, saved_spot
 

@@ -35,7 +35,7 @@ def main() -> None:
         os.environ['EFFORT'] = args.effort
 
     from app.services import chat as chat_service  # imported after the env is set
-    from app.schema.chat import ChatRequest
+    from app.schemas.chat import ChatRequest
     from app.services.budget import Budget
     from app.services.memory import memory
     from test_world import make_state

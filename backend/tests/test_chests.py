@@ -7,7 +7,7 @@ from pydantic_ai.exceptions import ModelRetry
 from app.agents.deps import ChatDeps
 from app.tools import check_chests, find_item, sort_chests, store_items, take_items
 from app.main import app
-from app.schema.chat import BotAction
+from app.schemas.chat import BotAction
 from app.services import chests as chests_module
 from app.services.chests import Chest, ChestStore, item_matches
 from app.services.places import Place, PlaceStore

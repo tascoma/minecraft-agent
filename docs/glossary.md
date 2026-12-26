@@ -22,7 +22,7 @@ The words this project uses for its own building blocks.
 
 **Bot**: The Node process in `bot/`. The bot's "body": a Minecraft player controlled by code, using Mineflayer. It moves, senses and acts, and never costs tokens. Also refers to the in-game player itself, named **Claude**.
 
-**BotAction**: The data shape of an action, defined in `backend/app/schema/chat.py`: a `type` (`follow`, `stay`, `come`, `goto`, `teleport`, `recover`, `collect`, `give`, `make`, `attack`, `guard`, `hunt`, `harvest`, `plant`, `breed`, `fish`, `shear`, `build`, `light`, `place`, `pillar`, `bridge`, `store`, `take`, `inspect`, `sort`, `mine`, `portal`, `enter_portal`, `throw_eye`, `trades`, `trade`, `explore` or `pickup`), plus `username` for actions aimed at a player, `x`/`y`/`z`/`label` for `goto` and `guard`, `item`/`count` for gathering and making, `target` (a mob, animal or crop) for `attack` and the farming jobs, and `count` for how many.
+**BotAction**: The data shape of an action, defined in `backend/app/schemas/chat.py`: a `type` (`follow`, `stay`, `come`, `goto`, `teleport`, `recover`, `collect`, `give`, `make`, `attack`, `guard`, `hunt`, `harvest`, `plant`, `breed`, `fish`, `shear`, `build`, `light`, `place`, `pillar`, `bridge`, `store`, `take`, `inspect`, `sort`, `mine`, `portal`, `enter_portal`, `throw_eye`, `trades`, `trade`, `explore` or `pickup`), plus `username` for actions aimed at a player, `x`/`y`/`z`/`label` for `goto` and `guard`, `item`/`count` for gathering and making, `target` (a mob, animal or crop) for `attack` and the farming jobs, and `count` for how many.
 
 **ChatDeps**: The per-request deps object for the agent, in `backend/app/agents/agent.py`. Holds who is talking, the bot's state snapshot, the saved places, and the list of actions tools have recorded during the run.
 
@@ -187,7 +187,7 @@ The words this project uses for its own building blocks.
 
 **Pydantic**: The Python library for typed data models. `ChatRequest`, `ChatResponse` and `BotAction` are Pydantic models.
 
-**Schema**: The shape of the data the bot and backend exchange, defined in `backend/app/schema/chat.py`. Both sides must agree on it.
+**Schema**: The shape of the data the bot and backend exchange, defined in `backend/app/schemas/chat.py`. Both sides must agree on it.
 
 **uv**: The Python package and environment manager (`uv sync` to install, `uv run` to run).
 

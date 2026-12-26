@@ -1,7 +1,7 @@
 """HTTP endpoints for the bot. Each one hands its work to a service."""
 from fastapi import APIRouter
 
-from app.schema.chat import ChatRequest, ChatResponse, EventReport, ProtectedSpot
+from app.schemas.chat import ChatRequest, ChatResponse, EventReport, ProtectedSpot
 from app.services import chat as chat_service
 from app.services.chests import Chest, get_chest_store
 from app.services.places import get_place_store, protected_spots
