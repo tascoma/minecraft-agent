@@ -27,12 +27,14 @@ def test_a_run_line_has_usage_tools_and_thinking(caplog):
         )
     ]
     usage = RunUsage(input_tokens=100, cache_read_tokens=60, cache_write_tokens=10, output_tokens=20, requests=2)
-    log_run('chat', username='Steve', model='m', effort='low', seconds=1.234, usage=usage, cost=0.0001, messages=messages)
+    runs = []
+    log_run(runs, 'chat', username='Steve', model='m', effort='low', seconds=1.234, usage=usage, cost=0.0001, messages=messages)
     [record] = run_records(caplog)
     assert record['kind'] == 'chat' and record['effort'] == 'low' and record['seconds'] == 1.23
     assert (record['input'], record['cached'], record['cache_writes'], record['output'], record['requests']) == (100, 60, 10, 20, 2)
     assert record['tools'] == ['collect']
     assert record['thinking_parts'] == 1
+    assert [(r.kind, r.input_tokens, r.tools) for r in runs] == [('chat', 100, ['collect'])], 'the row to save'
 
 
 def test_over_budget_chats_are_logged_too(caplog, monkeypatch):

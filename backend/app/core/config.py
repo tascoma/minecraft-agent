@@ -41,8 +41,8 @@ class Settings(BaseSettings):
     # (medium on Haiku 5.5). Lower is cheaper and quicker.
     effort: str | None = None
     skills_dir: Path = BACKEND_DIR / 'app' / 'skills'
-    # Things the agent remembers between runs, like named places.
-    data_dir: Path = BACKEND_DIR / 'data'
+    # Postgres: saved places, chests, notes, the journal, and run history for the dashboard.
+    database_url: str = 'postgresql://localhost:5432/minecraft_agent'
 
     # Most Claude may cost in any hour, in US dollars; past it the bot only handles stay, follow and
     # come by itself until the hour's spend drops. 0 turns the limit off.

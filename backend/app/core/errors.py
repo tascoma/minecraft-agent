@@ -22,6 +22,7 @@ from pydantic_ai.exceptions import (
     UnexpectedModelBehavior,
     UsageLimitExceeded,
 )
+from sqlalchemy.exc import OperationalError, ProgrammingError
 
 from app.agents.models import ModelConfigError
 
@@ -31,6 +32,10 @@ logger = logging.getLogger(__name__)
 def describe_error(exc: Exception) -> tuple[int, str]:
     """HTTP status and chat message for an exception. Messages must fit in one chat line."""
     match exc:
+        case OperationalError():
+            return 503, "I can't reach my database. Is Postgres running?"
+        case ProgrammingError():  # most often a table that isn't there yet
+            return 500, 'My database is not set up. Run "uv run alembic upgrade head" in backend/.'
         # pydantic-ai sorts provider errors into these classes; the plain status checks below catch the rest.
         case ModelConfigError():
             return 502, 'My AI gateway is not set up. Check PYDANTIC_AI_GATEWAY_API_KEY in backend/.env.'

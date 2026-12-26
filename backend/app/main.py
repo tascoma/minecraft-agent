@@ -9,6 +9,7 @@ from app.core.config import get_settings
 from app.core.errors import register_error_handlers
 from app.core.logging import setup_logging
 from app.core.tracing import flush_tracing, is_health_check, setup_tracing
+from app.databases.session import engine
 from app.routes import chat, health
 
 settings = get_settings()
@@ -27,6 +28,7 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
     logger.info('%s started', settings.app_name)
     yield
     logger.info('%s shutting down', settings.app_name)
+    await engine.dispose()
     await flush_tracing(settings)
 
 

@@ -20,14 +20,14 @@ def attack(ctx: RunContext[ChatDeps], target: str | None = None) -> str:
     return f'Going after {what}. The bot will say in chat how it went, so do not claim it is dead.'
 
 
-def guard_area(ctx: RunContext[ChatDeps], place: str | None = None) -> str:
+async def guard_area(ctx: RunContext[ChatDeps], place: str | None = None) -> str:
     """Stand guard at a saved place (e.g. "home", "base") or, with no place, where the player is standing.
 
     You fight hostile mobs that come within 12 blocks and go back to your post after each fight,
     until the player tells you to do something else.
     """
     if place:
-        saved = saved_spot(ctx, place)
+        saved = await saved_spot(ctx, place)
         if isinstance(saved, str):
             raise ModelRetry(saved)
         ctx.deps.actions.append(BotAction(type='guard', x=saved.x, y=saved.y, z=saved.z, label=saved.name))

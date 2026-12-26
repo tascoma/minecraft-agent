@@ -3,22 +3,18 @@ from pydantic_ai.models.test import TestModel
 
 from app.agents.agent import agent
 from app.agents.deps import ChatDeps
+from app.databases.session import SessionLocal
 from app.tools import NO_STATE
 from tests.test_world import make_state
 
 pytestmark = pytest.mark.anyio
 
 
-@pytest.fixture
-def anyio_backend():
-    return 'asyncio'
-
-
 QUERY_TOOLS = ['check_inventory', 'look_around', 'nearby_entities', 'where_are_we']
 
 
 async def test_query_tools_read_state():
-    deps = ChatDeps(username='Steve', state=make_state())
+    deps = ChatDeps(username='Steve', sessions=SessionLocal, state=make_state())
     with agent.override(model=TestModel(call_tools=QUERY_TOOLS)):
         result = await agent.run('Steve: what do you see?', deps=deps)
     returns = [p.content for m in result.new_messages() for p in m.parts if p.part_kind == 'tool-return']
@@ -28,7 +24,7 @@ async def test_query_tools_read_state():
 
 
 async def test_no_state_fallback():
-    deps = ChatDeps(username='Steve')
+    deps = ChatDeps(username='Steve', sessions=SessionLocal)
     with agent.override(model=TestModel(call_tools=QUERY_TOOLS)):
         result = await agent.run('Steve: hi', deps=deps)
     returns = [p.content for m in result.new_messages() for p in m.parts if p.part_kind == 'tool-return']
@@ -87,7 +83,16 @@ async def test_tool_definitions_stay_under_their_size_limit():
         return ModelResponse(parts=[TextPart('ok')])
 
     with agent.override(model=FunctionModel(stub)):
-        await agent.run('hi', deps=ChatDeps(username='Steve'), output_type=OUTPUT_TYPES)
+        await agent.run('hi', deps=ChatDeps(username='Steve', sessions=SessionLocal), output_type=OUTPUT_TYPES)
     size = len(json.dumps(seen, separators=(',', ':')))
     assert len(seen) >= 40, 'the action tools must be sent too'
     assert size <= 18_600, f'tool definitions are {size} characters (about {size / 2.32:.0f} tokens); the limit is 18,600 (about 8,000)'
+
+
+async def test_tools_running_at_once_each_use_their_own_session():
+    tools = ['remember_note', 'recall', 'save_place', 'find_item']
+    deps = ChatDeps(username='Steve', sessions=SessionLocal, state=make_state())
+    with agent.override(model=TestModel(call_tools=tools)):
+        result = await agent.run('Steve: hi', deps=deps)
+    returns = {p.tool_name for m in result.new_messages() for p in m.parts if p.part_kind == 'tool-return'}
+    assert returns == set(tools)

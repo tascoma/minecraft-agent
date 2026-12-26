@@ -1,35 +1,19 @@
-"""What's in each chest the bot has opened, per world, kept in a JSON file so it survives restarts.
+"""What's in each chest the bot has opened, per world.
 
 The bot sends a chest's contents every time it opens one, so this is as fresh as the bot's last visit;
 players can change a chest in between.
 """
 
 import time
-from functools import lru_cache
-from pathlib import Path
+from datetime import UTC, datetime
 
-from pydantic import BaseModel, TypeAdapter
+from sqlalchemy import delete, func, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models import ChestRow
 from app.schemas.chat import Position
-from app.services.files import world_file, write_json
-
-
-class Chest(BaseModel):
-    x: int
-    y: int
-    z: int
-    dimension: str
-    # Item name -> total count.
-    items: dict[str, int] = {}
-    # Unix time of the bot's last look inside.
-    seen_at: float = 0.0
-
-    @property
-    def key(self) -> str:
-        return f'{self.dimension}:{self.x},{self.y},{self.z}'
-
-
-CHESTS = TypeAdapter(dict[str, Chest])
+from app.schemas.world import Chest
 
 
 def item_matches(name: str, wanted: str) -> bool:
@@ -38,43 +22,51 @@ def item_matches(name: str, wanted: str) -> bool:
     return name == wanted or wanted in name.split('_') or name.startswith(f'{wanted}_') or name.endswith(f'_{wanted}')
 
 
-class ChestStore:
-    def __init__(self, path: Path) -> None:
-        self.path = path
-
-    def all(self) -> list[Chest]:
-        if not self.path.exists():
-            return []
-        return list(CHESTS.validate_json(self.path.read_bytes()).values())
-
-    def save(self, chest: Chest) -> None:
-        chests = {c.key: c for c in self.all()}
-        chests[chest.key] = chest.model_copy(update={'seen_at': chest.seen_at or time.time()})
-        self._write(chests)
-
-    def remove(self, x: int, y: int, z: int, dimension: str) -> None:
-        chests = {c.key: c for c in self.all()}
-        if chests.pop(f'{dimension}:{x},{y},{z}', None) is not None:
-            self._write(chests)
-
-    def _write(self, chests: dict[str, Chest]) -> None:
-        write_json(self.path, {k: c.model_dump() for k, c in chests.items()})
-
-    def find(self, item: str) -> list[tuple[Chest, dict[str, int]]]:
-        """Chests holding something matching `item`, with the matching items, most first."""
-        found = []
-        for chest in self.all():
-            matching = {name: n for name, n in chest.items.items() if item_matches(name, item)}
-            if matching:
-                found.append((chest, matching))
-        return sorted(found, key=lambda f: -sum(f[1].values()))
-
-
 def distance(chest: Chest, pos: Position) -> float:
     return ((chest.x - pos.x) ** 2 + (chest.y - pos.y) ** 2 + (chest.z - pos.z) ** 2) ** 0.5
 
 
-@lru_cache
-def get_chest_store(world_id: str | None = None) -> ChestStore:
-    """The chests of one world; without a world id (an older bot), one shared file."""
-    return ChestStore(world_file(world_id, 'chests.json'))
+async def list_chests(db: AsyncSession, world_id: str) -> list[Chest]:
+    """In the order they were first opened."""
+    rows = await db.scalars(select(ChestRow).where(ChestRow.world_id == world_id).order_by(ChestRow.id))
+    return [
+        Chest(x=r.x, y=r.y, z=r.z, dimension=r.dimension, items=r.items, seen_at=r.seen_at.timestamp()) for r in rows
+    ]
+
+
+async def count_chests(db: AsyncSession, world_id: str) -> int:
+    return await db.scalar(select(func.count()).select_from(ChestRow).where(ChestRow.world_id == world_id))
+
+
+async def find_item(db: AsyncSession, world_id: str, item: str) -> list[tuple[Chest, dict[str, int]]]:
+    """Chests holding something matching `item`, with the matching items, most first."""
+    found = []
+    for chest in await list_chests(db, world_id):
+        matching = {name: n for name, n in chest.items.items() if item_matches(name, item)}
+        if matching:
+            found.append((chest, matching))
+    return sorted(found, key=lambda f: -sum(f[1].values()))
+
+
+async def save_chest(db: AsyncSession, world_id: str, chest: Chest) -> None:
+    """Remember a look inside a chest, replacing what was there before."""
+    looked = {'items': chest.items, 'seen_at': datetime.fromtimestamp(chest.seen_at or time.time(), UTC)}
+    await db.execute(
+        insert(ChestRow)
+        .values(world_id=world_id, dimension=chest.dimension, x=chest.x, y=chest.y, z=chest.z, **looked)
+        .on_conflict_do_update(index_elements=['world_id', 'dimension', 'x', 'y', 'z'], set_=looked)
+    )
+    await db.commit()
+
+
+async def remove_chest(db: AsyncSession, world_id: str, x: int, y: int, z: int, dimension: str) -> None:
+    await db.execute(
+        delete(ChestRow).where(
+            ChestRow.world_id == world_id,
+            ChestRow.dimension == dimension,
+            ChestRow.x == x,
+            ChestRow.y == y,
+            ChestRow.z == z,
+        )
+    )
+    await db.commit()

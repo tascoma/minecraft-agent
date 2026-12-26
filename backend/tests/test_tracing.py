@@ -15,6 +15,7 @@ from app.agents.agent import OUTPUT_TYPES, agent
 from app.agents.deps import ChatDeps
 from app.core.config import Settings, get_settings
 from app.core.tracing import setup_tracing
+from app.databases.session import SessionLocal
 from app.main import app
 from app.services import chat as chat_service
 
@@ -58,7 +59,7 @@ def run(*steps: ModelResponse | Exception) -> None:
         return step
 
     with agent.override(model=FunctionModel(respond)):
-        agent.run_sync(f'Steve: my locker code is {SECRET}', deps=ChatDeps(username='Steve'), output_type=OUTPUT_TYPES)
+        agent.run_sync(f'Steve: my locker code is {SECRET}', deps=ChatDeps(username='Steve', sessions=SessionLocal), output_type=OUTPUT_TYPES)
 
 
 def test_traces_show_the_steps_but_not_the_content(traces: InMemorySpanExporter):
@@ -100,7 +101,7 @@ def test_health_checks_are_not_traced(traces: InMemorySpanExporter):
 def test_crashed_requests_leave_out_the_error_message(
     traces: InMemorySpanExporter, logs: InMemoryLogRecordExporter, monkeypatch: pytest.MonkeyPatch
 ):
-    async def crash(request):
+    async def crash(*args):
         raise RuntimeError(f'the journal repeated {SECRET}')
 
     monkeypatch.setattr(chat_service, 'handle_chat', crash)

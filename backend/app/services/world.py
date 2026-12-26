@@ -3,7 +3,7 @@
 from collections import Counter
 
 from app.schemas.chat import BotState, Position
-from app.services.places import Place
+from app.schemas.world import Place
 
 # Ticks per real second, and when hostile mobs start and stop spawning.
 TICKS_PER_SECOND = 20

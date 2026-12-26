@@ -7,7 +7,7 @@ from app.schemas.chat import BotAction
 from app.tools.common import at_place, saved_spot
 
 
-def build_shelter(ctx: RunContext[ChatDeps], kind: str = 'shelter', material: str | None = None, place: str | None = None) -> str:
+async def build_shelter(ctx: RunContext[ChatDeps], kind: str = 'shelter', material: str | None = None, place: str | None = None) -> str:
     """Build a small building with walls, a roof and a door facing the player.
 
     kind "shelter" is a quick 3x3 room with 2-high walls (55 blocks), good for getting through a
@@ -18,7 +18,7 @@ def build_shelter(ctx: RunContext[ChatDeps], kind: str = 'shelter', material: st
     action = BotAction(type='build', target='hut' if 'hut' in kind or 'house' in kind else 'shelter', item=material,
                        username=ctx.deps.username)
     if place:
-        saved = saved_spot(ctx, place)
+        saved = await saved_spot(ctx, place)
         if isinstance(saved, str):
             raise ModelRetry(saved)
         action = action.model_copy(update={'x': saved.x, 'y': saved.y, 'z': saved.z, 'label': saved.name})
@@ -30,14 +30,14 @@ def build_shelter(ctx: RunContext[ChatDeps], kind: str = 'shelter', material: st
     return f'Started building a {action.target}. The bot will report how it goes, so do not claim it is built.'
 
 
-def place_block(ctx: RunContext[ChatDeps], item: str, place: str | None = None,
-                x: int | None = None, y: int | None = None, z: int | None = None) -> str:
+async def place_block(ctx: RunContext[ChatDeps], item: str, place: str | None = None,
+                      x: int | None = None, y: int | None = None, z: int | None = None) -> str:
     """Put one block down: a chest, crafting table, furnace, bed, torch or any block. Next to the player
     unless they give coordinates or a saved place ("put a chest at home"). You make it if you can.
     """
     action = BotAction(type='place', item=item, x=x, y=y, z=z, username=ctx.deps.username)
     if place:
-        saved = saved_spot(ctx, place)
+        saved = await saved_spot(ctx, place)
         if isinstance(saved, str):
             raise ModelRetry(saved)
         action = action.model_copy(update={'x': saved.x, 'y': saved.y, 'z': saved.z, 'label': saved.name})
@@ -68,12 +68,12 @@ def bridge(ctx: RunContext[ChatDeps], length: int = 10, direction: str | None = 
     return f'Started bridging {length} blocks. The bot will say how far it got.'
 
 
-def build_nether_portal(ctx: RunContext[ChatDeps], place: str | None = None) -> str:
+async def build_nether_portal(ctx: RunContext[ChatDeps], place: str | None = None) -> str:
     """Build a Nether portal frame (10 obsidian, plus 4 corner blocks) a few blocks in front of the
     player, or at a saved place, and light it with flint and steel. Gets obsidian and flint and steel
     if it can (obsidian needs a diamond pickaxe).
     """
-    action = at_place(ctx, BotAction(type='portal', username=ctx.deps.username), place)
+    action = await at_place(ctx, BotAction(type='portal', username=ctx.deps.username), place)
     if isinstance(action, str):
         raise ModelRetry(action)
     ctx.deps.actions.append(action)
