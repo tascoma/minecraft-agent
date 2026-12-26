@@ -38,21 +38,23 @@ The words this project uses for its own building blocks.
 
 **Building jobs**: Placing a block, lighting an area, building a shelter or hut, bridging and pillaring (`bot/jobs/building.js`). They share one placer that builds bottom-up against something solid, steps out of the way of its own blocks, and gathers or crafts materials it's short of.
 
-**Chest memory**: What's in every chest the bot has opened, per world, in `backend/data/worlds/<world id>/chests.json` (`services/chests.py`). The bot reports a chest each time it opens one and forgets ones it finds gone; the agent reads it with `find_item`. Only as fresh as the bot's last look.
+**Chest memory**: What's in every chest the bot has opened, per world, in the database (`services/chests.py`). The bot reports a chest each time it opens one and forgets ones it finds gone; the agent reads it with `find_item`. Only as fresh as the bot's last look.
 
 **Drop-off**: When the bot's inventory is full, it takes everything but tools, armor, food and torches to a chest near a saved place within 96 blocks, by itself when idle or in the middle of a gathering job (`bot/jobs/storage.js`).
 
 **Blueprint**: A small fixed building in `bot/jobs/building.js`: "shelter" (3x3 inside, 2-high walls) or "hut" (5x5 inside, 3-high walls), each with a roof and a door facing the player.
 
+**Dashboard**: The page in `frontend/` for watching the bot: its condition, tasks, costs, memory and logs. It only reads, through the backend's `/api` routes.
+
 **Event**: A message the bot sends the backend when something happens (jobs finished, deaths, trips). It goes in the journal at no cost. A failed job or a death can also get a reaction from the agent, when `REACT_TO_EVENTS` is on: rate-limited and within the budget.
 
-**Memory**: Information the backend saves across restarts, per world: named places, chest contents, notes and the journal.
+**Memory**: Information the backend saves in Postgres, per world: named places, chest contents, notes and the journal.
 
 **Farming jobs**: Hunting, harvesting, planting, breeding, fishing and shearing (`bot/jobs/farming.js`). Each runs as a job, waits out reflexes (a fight, eating) and carries on, and says up front if the inventory is full. Hunting skips babies and leaves the last two adults of a kind so they can still breed.
 
-**Journal**: What happened in a world: jobs finished (with how they turned out), deaths, trips to other dimensions. The bot reports them (`POST /events`), the backend keeps them per world (`journal.json`), and the agent sees the last few on every message and searches the rest with `recall`.
+**Journal**: What happened in a world: jobs finished (with how they turned out), deaths, trips to other dimensions. The bot reports them (`POST /events`), the backend keeps them per world, and the agent sees the last few on every message and searches the rest with `recall`.
 
-**Note**: Something the player asked the agent to remember for good ("the mine floods"), saved with `remember_note` per world (`notes.json`) and shown in the agent's instructions on every message.
+**Note**: Something the player asked the agent to remember for good ("the mine floods"), saved with `remember_note` per world and shown in the agent's instructions on every message.
 
 **Fast path**: Chat the backend answers without running the agent: exact one-word commands ("stop", "follow me", "come here"; the bot's name at either end is ignored), small talk ("lol", "thanks") and "how much have you spent?". Costs nothing and answers at once (`services/commands.py`).
 
@@ -68,7 +70,7 @@ The words this project uses for its own building blocks.
 
 **Make job**: What `make_item` starts: craft or smelt an item, working out and doing every step, including gathering materials and making tools to gather them (`bot/jobs/crafting.js`).
 
-**Named place**: A position saved under a name ("home", "the mine") with `save_place`, kept per world in `backend/data/worlds/<world id>/places.json` so it survives restarts. The agent sees every saved name and its distance on each run. Sometimes called a waypoint.
+**Named place**: A position saved under a name ("home", "the mine") with `save_place`, kept per world in the database so it survives restarts. The agent sees every saved name and its distance on each run. Sometimes called a waypoint.
 
 **Query tool**: A tool that reads the world instead of changing it: `check_inventory`, `look_around`, `nearby_entities`, `where_are_we`, `find_item`, `recall`. It answers from the state snapshot (or, for `find_item`, the chest memory). Compare *action tool*.
 
