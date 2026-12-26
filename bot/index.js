@@ -1,13 +1,14 @@
 // Joins a Minecraft Java server and relays chat to the backend agent.
 import mineflayer from 'mineflayer'
 import pathfinderPkg from 'mineflayer-pathfinder'
-import { backendErrorMessage, describeFetchError, fetchChests, fetchPlaces, forgetChest, postChat, postEvent, reportChest } from './core/backend.js'
+import { backendErrorMessage, describeFetchError, fetchChests, fetchPlaces, forgetChest, postChat, postEvent, reportChest, reportPerf } from './core/backend.js'
 import { createChatQueue } from './core/chatQueue.js'
 import { createChatterFilter } from './core/chatter.js'
 import { log } from './core/log.js'
 import { measure, startPerfLog } from './core/perf.js'
 import { CompanionMovements, setProtectedSpots } from './core/movements.js'
 import { snapshot } from './core/state.js'
+import { startStatusReports } from './core/status.js'
 import { cancelTask, currentTask, queued, setTaskListener, soundsLikeFailure } from './core/tasks.js'
 import { setWorldFromLogin } from './core/world.js'
 import { installAlerts } from './reflexes/alerts.js'
@@ -414,5 +415,11 @@ process.on('uncaughtException', (err) => reportCrash('uncaught', err))
 process.on('unhandledRejection', (err) => reportCrash('unhandled rejection', err))
 
 // One `perf:` line every few minutes: what the bot's periodic work costs (see core/perf.js).
-startPerfLog(log)
+startPerfLog(log, { onReport: reportPerf })
 connect()
+// How the bot is doing, every 2 seconds, for the dashboard (see core/status.js).
+startStatusReports({
+  username,
+  server: `${host}:${port}`,
+  current: () => ({ bot, inWorld: spawned && Boolean(bot.entity), following: followTarget }),
+})

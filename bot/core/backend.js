@@ -45,6 +45,26 @@ export async function postChat(body) {
   }
 }
 
+/** The bot's current state, for the dashboard. Throws if the backend can't be reached or refuses it. */
+export async function postStatus(status) {
+  const res = await post('/status', status, quickMs)
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+}
+
+/** A performance report (see perf.js), for the dashboard. The log has it too, so losing one is fine. */
+export function reportPerf({ windowMs, rows, lag }) {
+  const handlers = rows.map((r) => ({
+    name: r.name, calls: r.calls, avg_ms: r.avgMs, max_ms: r.maxMs, core_percent: r.corePercent,
+  }))
+  const body = {
+    window_ms: windowMs, lag_p50_ms: lag.p50Ms, lag_p99_ms: lag.p99Ms, lag_max_ms: lag.maxMs,
+    memory_mb: process.memoryUsage().rss / 1e6, handlers,
+  }
+  post('/perf', body, quickMs)
+    .then((res) => { if (!res.ok) throw new Error(`HTTP ${res.status}`) })
+    .catch((err) => log('WARN', `couldn't report performance to the backend (${describeFetchError(err)})`))
+}
+
 /** Chat-ready message for a failed /chat request. */
 export async function backendErrorMessage(err, res) {
   if (err.name === 'TimeoutError') return 'my backend took too long to answer. Try again?'

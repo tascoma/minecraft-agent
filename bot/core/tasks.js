@@ -21,8 +21,11 @@ export function setTaskListener(fn) {
 
 // What the bot is busy with, for the state snapshot; null when idle.
 export function currentTask() {
-  return current && { description: current.description, progress: current.progress, queued: queue.length }
+  return current && { description: current.description, progress: current.progress, queued: queue.length, startedAt: current.startedAt }
 }
+
+/** Descriptions of the jobs waiting behind the current one, next first. */
+export const queuedTasks = () => queue.map((job) => job.description)
 
 /** Run `fn` with any job it starts queued behind the current one (or started, if there's none). */
 export function queued(fn) {
@@ -51,7 +54,7 @@ export function startTask(description, run, options) {
 }
 
 function begin(description, run, { log, onCancel, onEnd }) {
-  const task = { description, progress: null, cancelled: false, onCancel }
+  const task = { description, progress: null, cancelled: false, onCancel, startedAt: Date.now() }
   current = task
   log('INFO', `task started: ${description}`)
   Promise.resolve()
