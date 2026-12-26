@@ -10,7 +10,7 @@ from app.core.errors import register_error_handlers
 from app.core.logging import setup_logging
 from app.core.tracing import flush_tracing, is_health_check, setup_tracing
 from app.databases.session import engine
-from app.routes import chat, health
+from app.routes import chat, health, monitoring
 
 settings = get_settings()
 setup_tracing(settings)
@@ -42,6 +42,8 @@ register_error_handlers(app)
 
 app.include_router(health.router)
 app.include_router(chat.router)
+app.include_router(monitoring.bot_router)
+app.include_router(monitoring.router)
 
 
 if __name__ == '__main__':
