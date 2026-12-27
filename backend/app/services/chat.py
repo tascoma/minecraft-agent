@@ -21,14 +21,15 @@ from app.agents.agent import OUTPUT_TYPES, agent, agent_model
 from app.agents.models import AGENT_MODEL
 from app.agents.deps import ChatDeps
 from app.tools import NO_STATE
-from app.schema.chat import BotAction, BotState, ChatRequest, ChatResponse, EventReport
-from app.services import world
+from app.schemas.chat import BotAction, BotState, ChatRequest, ChatResponse, EventReport, ProtectedSpot
+from app.schemas.world import Event
+from app.databases.session import SessionFactory
+from app.models import RunRow
+from app.services import journal, places, world
 from app.services.memory import memory
 from app.core.config import get_settings
 from app.services.budget import Budget, basic_command
 from app.services.commands import COMMANDS, asks_about_spend, exact_command, exchange, is_small_talk
-from app.services.journal import Event, get_journal
-from app.services.places import protected_spots
 from app.services.runlog import log_run
 
 logger = logging.getLogger(__name__)
@@ -52,9 +53,18 @@ def usage_of(messages: list[ModelMessage]) -> RunUsage:
 
 
 def log_agent_run(
-    kind: str, username: str, started: float, usage: RunUsage, cost: float, messages: list[ModelMessage]
+    runs: list[RunRow],
+    kind: str,
+    username: str,
+    started: float,
+    usage: RunUsage,
+    cost: float,
+    messages: list[ModelMessage],
+    **said: str | None,
 ) -> None:
+    """`said`: the world_id, message, reply and error to keep with the run."""
     log_run(
+        runs,
         kind,
         username=username,
         model=AGENT_MODEL,
@@ -63,6 +73,7 @@ def log_agent_run(
         usage=usage,
         cost=cost,
         messages=messages,
+        **said,
     )
 
 
@@ -134,12 +145,15 @@ def log_messages(messages: list[ModelMessage], *, failed: bool = False) -> None:
             logger.info('model returned an empty response')
 
 
-async def handle_event(report: EventReport, world_id: str | None = None) -> ChatResponse:
+async def handle_event(
+    report: EventReport, world_id: str, sessions: SessionFactory, runs: list[RunRow]
+) -> ChatResponse:
     """The bot reports something that happened (a job finished, it died, it changed dimension). It
     goes in the journal for the agent to read later, at no cost. When the bot marks it worth reacting
     to (a job failed, it died) and reactions are on, the agent also gets a turn to say or do
     something, at most once every few minutes and within the budget."""
-    get_journal(world_id or None).record(Event(kind=report.kind, text=report.text))
+    async with sessions() as db:
+        await journal.save_event(db, world_id, Event(kind=report.kind, text=report.text))
     if not (report.react and report.player and settings.react_to_events):
         return ChatResponse(reply='')
     global last_reaction
@@ -148,10 +162,8 @@ async def handle_event(report: EventReport, world_id: str | None = None) -> Chat
         return ChatResponse(reply='')
     last_reaction = time.monotonic()
     logger.info('reacting to event for %s: %s', report.player, report.text)
-    response = await run_agent(
-        report.player, f'[Event, not something {report.player} said] {report.text}', report.state, kind='event'
-    )
-    return response
+    prompt = f'[Event, not something {report.player} said] {report.text}'
+    return await run_agent(report.player, prompt, report.state, sessions, runs, kind='event')
 
 
 def spent_phrase(amount: float) -> str:
@@ -174,13 +186,14 @@ def spend_reply() -> str:
     return reply
 
 
-def answer_without_agent(request: ChatRequest) -> ChatResponse | None:
+def answer_without_agent(request: ChatRequest, runs: list[RunRow]) -> ChatResponse | None:
     """An exact command ("stay", "follow me") or small talk ("lol") is handled here, with no agent run,
     whatever the budget. Anything else, including a longer message that merely contains a command, is
     None and goes to the agent."""
     started = time.perf_counter()
     world_id = request.state.world_id if request.state else None
     name = settings.mc_username
+    who = {'username': request.username, 'model': AGENT_MODEL, 'world_id': world_id, 'message': request.message}
     if asks_about_spend(request.message, name):
         reply = spend_reply()
         prompt = f'{request.username}: {request.message}'
@@ -189,7 +202,7 @@ def answer_without_agent(request: ChatRequest) -> ChatResponse | None:
             [ModelRequest(parts=[UserPromptPart(content=prompt)]), ModelResponse(parts=[TextPart(content=reply)])],
             world_id,
         )
-        log_run('fast', username=request.username, model=AGENT_MODEL, seconds=time.perf_counter() - started)
+        log_run(runs, 'fast', seconds=time.perf_counter() - started, reply=reply, **who)
         return ChatResponse(reply=reply)
     command = exact_command(request.message, name)
     if command:
@@ -197,40 +210,63 @@ def answer_without_agent(request: ChatRequest) -> ChatResponse | None:
         messages = exchange(command, f'{request.username}: {request.message}', request.username)
         memory.remember(request.username, messages, world_id)
         action = BotAction(type=command) if command == 'stay' else BotAction(type=command, username=request.username)
-        log_run(
-            'fast', username=request.username, model=AGENT_MODEL, seconds=time.perf_counter() - started, messages=messages
-        )
+        log_run(runs, 'fast', seconds=time.perf_counter() - started, messages=messages, reply=spec.reply, **who)
         return ChatResponse(reply=spec.reply, actions=[action])
     # "ok" after the bot asked something is an answer, not small talk.
     if is_small_talk(request.message, name) and not memory.asked_question(request.username, world_id):
-        log_run('small_talk', username=request.username, model=AGENT_MODEL, seconds=time.perf_counter() - started)
+        log_run(runs, 'small_talk', seconds=time.perf_counter() - started, **who)
         return ChatResponse(reply='')
     return None
 
 
-async def handle_chat(request: ChatRequest) -> ChatResponse:
+async def handle_chat(request: ChatRequest, sessions: SessionFactory, runs: list[RunRow]) -> ChatResponse:
     """A player's chat message: answered without the agent when it can be, otherwise one agent run
     within the hour's budget."""
     logger.info('chat from %s: %s', request.username, request.message)
-    if (answer := answer_without_agent(request)) is not None:
+    if (answer := answer_without_agent(request, runs)) is not None:
         return answer
     if budget.exhausted():
         logger.warning('over the budget of $%.2f/hour (spent $%.3f); not calling the agent', budget.dollars_per_hour, budget.spent())
-        log_run('over_budget', username=request.username, model=AGENT_MODEL, effort=settings.effort)
-        return over_budget(request)
-    return await run_agent(request.username, f'{request.username}: {request.message}', request.state)
+        response = over_budget(request)
+        log_run(
+            runs,
+            'over_budget',
+            username=request.username,
+            model=AGENT_MODEL,
+            effort=settings.effort,
+            world_id=request.state.world_id if request.state else None,
+            message=request.message,
+            reply=response.reply,
+        )
+        return response
+    prompt = f'{request.username}: {request.message}'
+    return await run_agent(request.username, prompt, request.state, sessions, runs)
 
 
-async def run_agent(username: str, prompt: str, state: BotState | None, kind: str = 'chat') -> ChatResponse:
+async def protected_places(deps: ChatDeps) -> list[ProtectedSpot]:
+    """The zones to send with a reply, read after the run because it may have saved or forgotten a place."""
+    async with deps.sessions() as db:
+        return await places.protected_spots(db, deps.world_id)
+
+
+async def run_agent(
+    username: str,
+    prompt: str,
+    state: BotState | None,
+    sessions: SessionFactory,
+    runs: list[RunRow],
+    kind: str = 'chat',
+) -> ChatResponse:
     """One agent run for `username`, with their recent conversation, logged and counted against the budget."""
+    said = {'world_id': state.world_id if state else None, 'message': prompt.removeprefix(f'{username}: ')}
     status = world.describe_status(state) if state else NO_STATE
     if state:
         logger.info(status)
     # The status leads the message, not the instructions, so the instructions stay cacheable.
     prompt = world.with_status(prompt, status)
     started = time.perf_counter()
-    world_id = state.world_id if state else None
-    deps = ChatDeps(username=username, state=state)
+    world_id = said['world_id']
+    deps = ChatDeps(username=username, sessions=sessions, state=state)
     with capture_run_messages() as messages:
         try:
             result = await agent.run(
@@ -240,7 +276,7 @@ async def run_agent(username: str, prompt: str, state: BotState | None, kind: st
                 message_history=memory.history(username, world_id),
                 output_type=OUTPUT_TYPES,
             )
-        except UnexpectedModelBehavior:
+        except UnexpectedModelBehavior as exc:
             log_messages(messages, failed=True)
             usage = usage_of(messages)
             cost = budget.record(usage)
@@ -249,19 +285,19 @@ async def run_agent(username: str, prompt: str, state: BotState | None, kind: st
             if deps.actions:
                 reply = last_text(messages) or FALLBACK_REPLY
                 logger.warning('agent ended without a reply; sending its actions with: %s', reply)
-                log_agent_run('fallback', username, started, usage, cost, messages)
+                log_agent_run(runs, 'fallback', username, started, usage, cost, messages, reply=reply, error=repr(exc), **said)
                 memory.remember_fallback(username, messages, reply, world_id)
                 return ChatResponse(
-                    reply=spoken(reply), actions=unique_actions(deps.actions), protected_places=protected_spots(deps.places)
+                    reply=spoken(reply), actions=unique_actions(deps.actions), protected_places=await protected_places(deps)
                 )
             logger.exception('agent run failed for message from %s', username)
-            log_agent_run('error', username, started, usage, cost, messages)
+            log_agent_run(runs, 'error', username, started, usage, cost, messages, error=repr(exc), **said)
             raise
-        except Exception:
+        except Exception as exc:
             log_messages(messages, failed=True)
             usage = usage_of(messages)
             cost = budget.record(usage)
-            log_agent_run('error', username, started, usage, cost, messages)
+            log_agent_run(runs, 'error', username, started, usage, cost, messages, error=repr(exc), **said)
             logger.exception('agent run failed for message from %s', username)
             raise
 
@@ -270,7 +306,7 @@ async def run_agent(username: str, prompt: str, state: BotState | None, kind: st
     reply = final_reply(result.new_messages(), result.output)
     usage = result.usage
     cost = budget.record(usage)
-    log_agent_run(kind, username, started, usage, cost, result.new_messages())
+    log_agent_run(runs, kind, username, started, usage, cost, result.new_messages(), reply=spoken(reply), **said)
     logger.info(
         'reply to %s (%.1fs, %d in (%d cached, %d cache writes) / %d out tokens, %d requests, $%.4f, $%.3f this hour): %s',
         username,
@@ -285,5 +321,5 @@ async def run_agent(username: str, prompt: str, state: BotState | None, kind: st
         reply,
     )
     return ChatResponse(
-        reply=spoken(reply), actions=unique_actions(deps.actions), protected_places=protected_spots(deps.places)
+        reply=spoken(reply), actions=unique_actions(deps.actions), protected_places=await protected_places(deps)
     )

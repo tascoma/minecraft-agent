@@ -23,6 +23,7 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel  # noqa: E402
 
 from app.agents.agent import OUTPUT_TYPES, agent, agent_model  # noqa: E402
 from app.agents.deps import ChatDeps  # noqa: E402
+from app.databases.session import SessionLocal  # noqa: E402
 from app.services import world  # noqa: E402
 from test_world import make_state  # noqa: E402
 
@@ -64,7 +65,7 @@ async def main() -> None:
         result = await client.messages.count_tokens(model=model, messages=[{'role': 'user', 'content': 'hi'}], **kwargs)
         return result.input_tokens
 
-    tools, instructions = await capture(ChatDeps(username='Steve', state=make_state()))
+    tools, instructions = await capture(ChatDeps(username='Steve', sessions=SessionLocal, state=make_state()))
     status = world.describe_status(make_state())
     baseline = await count()
     rows = [

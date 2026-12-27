@@ -67,11 +67,15 @@ export function formatPerf({ windowMs, rows, lag }) {
   return `perf over ${Math.round(windowMs / 1000)}s: ${parts.join('; ') || 'nothing timed'}; ${loop}`
 }
 
-/** Log a perf line every `everyMs`. Returns a function that stops it. */
-export function startPerfLog(log, { everyMs = 5 * 60_000 } = {}) {
+/** Log a perf line every `everyMs`, and hand the report to `onReport`. Returns a function that stops it. */
+export function startPerfLog(log, { everyMs = 5 * 60_000, onReport = () => {} } = {}) {
   loopDelay.enable()
   windowStart = performance.now()
-  const timer = setInterval(() => log('INFO', formatPerf(perfReport())), everyMs)
+  const timer = setInterval(() => {
+    const report = perfReport()
+    log('INFO', formatPerf(report))
+    onReport(report)
+  }, everyMs)
   timer.unref()
   return () => { clearInterval(timer); loopDelay.disable() }
 }

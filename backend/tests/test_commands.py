@@ -6,6 +6,7 @@ from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolRetu
 
 from app.agents.agent import agent
 from app.agents.deps import ChatDeps
+from app.databases.session import SessionLocal
 from app.tools import come_here, follow_player, stay_here
 from app.main import app
 from app.services.commands import COMMANDS, asks_about_spend, exact_command, is_small_talk
@@ -129,7 +130,7 @@ def test_ok_after_a_question_reaches_the_agent():
 
 
 def test_fast_command_text_matches_what_the_tools_say():
-    deps = ChatDeps(username='Steve')
+    deps = ChatDeps(username='Steve', sessions=SessionLocal)
     ctx = SimpleNamespace(deps=deps)
     tools = {
         'stay_here': stay_here,

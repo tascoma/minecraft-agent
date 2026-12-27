@@ -17,8 +17,8 @@ const interestingBlock = (name) =>
   ['water', 'lava', 'crafting_table', 'furnace', 'chest', 'barrel', 'bed', 'sand', 'gravel', 'clay'].includes(name) ||
   name.endsWith('_bed')
 
-const round1 = (n) => Math.round(n * 10) / 10
-const point = (v) => ({ x: Math.floor(v.x), y: Math.floor(v.y), z: Math.floor(v.z) })
+export const round1 = (n) => Math.round(n * 10) / 10
+export const point = (v) => ({ x: Math.floor(v.x), y: Math.floor(v.y), z: Math.floor(v.z) })
 
 // Most blocks of one type the bot counts. Common blocks (water, sand) are searched on their own,
 // so they can't use up a shared search and hide rarer ones (logs, ores).
@@ -72,7 +72,8 @@ export function nearbyBlocks(bot) {
   }))
   return groups.sort((a, b) => a.distance - b.distance)
 }
-function nearbyEntities(bot) {
+
+export function nearbyEntities(bot) {
   const me = bot.entity.position
   return Object.values(bot.entities)
     .filter((e) => e !== bot.entity && e.position.distanceTo(me) <= scanRadius)
@@ -99,6 +100,11 @@ function deathSnapshot() {
   return { position: point(death.position), dimension: death.dimension, seconds_ago: death.secondsAgo }
 }
 
+function taskSnapshot() {
+  const task = currentTask()
+  return task && { description: task.description, progress: task.progress, queued: task.queued }
+}
+
 export function snapshot(bot, speaker, { following = null } = {}) {
   const me = bot.entity.position
   const speakerEntity = bot.players[speaker]?.entity
@@ -120,7 +126,7 @@ export function snapshot(bot, speaker, { following = null } = {}) {
     player_distance: speakerEntity ? round1(speakerEntity.position.distanceTo(me)) : null,
     last_death: deathSnapshot(),
     // The job the bot is doing, like {description: "getting 20 cobblestone", progress: "12/20"}.
-    task: currentTask(),
+    task: taskSnapshot(),
     // The mob the bot is fighting, like "zombie"; null when not fighting.
     fighting: currentFight(),
     // Who the bot is following, or null when it's staying put (or walking somewhere).

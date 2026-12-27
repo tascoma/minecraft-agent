@@ -33,9 +33,6 @@ htmlcov/
 backend/logs/*
 !backend/logs/.gitkeep
 
-# Alembic
-backend/alembic/*.sqlite3
-
 # --- Node / React (frontend) ---
 frontend/node_modules/
 node_modules/
@@ -59,5 +56,5 @@ Thumbs.db
 # --- Mineflayer bot ---
 bot/node_modules/
 
-# Things the agent remembers (named places, ...)
+# Where the agent's memory was before the database
 backend/data/

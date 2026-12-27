@@ -5,11 +5,14 @@ description = "A Claude-powered companion that plays Minecraft with you."
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
+    "alembic>=1.20.1",
     "fastapi[standard]>=0.168.3",
     "logfire>=6.2.0",
+    "psycopg[binary]>=3.3.11",
     "pydantic-ai-harness[skills]>=0.82.0",
     "pydantic-ai-slim[anthropic]>=2.82.0",
     "pydantic-settings>=2.16.4",
+    "sqlalchemy[asyncio]>=2.1.10",
 ]
 
 [dependency-groups]

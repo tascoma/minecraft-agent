@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterEach, describe, it } from 'node:test'
-import { cancelTask, currentTask, queued, soundsLikeFailure, startTask } from '../core/tasks.js'
+import { cancelTask, currentTask, queued, queuedTasks, soundsLikeFailure, startTask } from '../core/tasks.js'
 
 const log = () => {}
 const tick = () => new Promise((r) => setTimeout(r, 0))
@@ -13,7 +13,9 @@ describe('tasks', () => {
     const ended = []
     startTask('getting 3 logs', (task) => new Promise((r) => { task.progress = '1/3'; finish = r }), { log, onEnd: (t) => ended.push(t.description) })
     await tick()
-    assert.deepEqual(currentTask(), { description: 'getting 3 logs', progress: '1/3', queued: 0 })
+    const { startedAt, ...task } = currentTask()
+    assert.deepEqual(task, { description: 'getting 3 logs', progress: '1/3', queued: 0 })
+    assert.ok(Math.abs(Date.now() - startedAt) < 1000)
     finish()
     await tick()
     assert.equal(currentTask(), null)
@@ -62,11 +64,13 @@ describe('queued tasks', () => {
     startTask('first', job('first'), { log, onEnd: () => ended.push('first') })
     queued(() => startTask('second', job('second'), { log, onEnd: () => ended.push('second') }))
     await tick()
-    assert.deepEqual(currentTask(), { description: 'first', progress: null, queued: 1 })
+    assert.equal(currentTask().queued, 1)
+    assert.deepEqual(queuedTasks(), ['second'])
     finish.first()
     await tick(); await tick()
     assert.deepEqual(order, ['first', 'second'])
     assert.equal(currentTask().description, 'second')
+    assert.deepEqual(queuedTasks(), [])
     finish.second()
     await tick(); await tick()
     assert.deepEqual(ended, ['second'], 'only the last job hands back')

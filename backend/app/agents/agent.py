@@ -8,7 +8,7 @@ from pydantic_ai_harness.skills import Skills
 from app.agents.deps import ChatDeps
 from app.agents.models import AGENT_MODEL, get_model
 from app.core.config import REPO_ROOT, get_settings
-from app.services import world
+from app.services import chests, journal, places, world
 from app.tools import ACTION_TOOLS, LOOKUP_TOOLS
 
 settings = get_settings()
@@ -83,34 +83,39 @@ RECENT_WITHIN_S = 3 * 3600
 
 
 @agent.instructions
-def notes(ctx: RunContext[ChatDeps]) -> str:
+async def notes(ctx: RunContext[ChatDeps]) -> str:
     """What the player asked the agent to remember, on every run."""
-    kept = ctx.deps.journal.notes()
+    async with ctx.deps.sessions() as db:
+        kept = await journal.list_notes(db, ctx.deps.world_id)
     if not kept:
         return ''
     return 'Things you were asked to remember (newest last):\n' + '\n'.join(f'- {n.by}: {n.text}' for n in kept)
 
 
 @agent.instructions
-def saved_places(ctx: RunContext[ChatDeps]) -> str:
+async def saved_places(ctx: RunContext[ChatDeps]) -> str:
     """Saved place names, so the agent knows what "go home" refers to without a lookup."""
-    return world.describe_places(ctx.deps.places.all(), ctx.deps.state)
+    async with ctx.deps.sessions() as db:
+        saved = await places.list_places(db, ctx.deps.world_id)
+    return world.describe_places(saved, ctx.deps.state)
 
 
 @agent.instructions
-def known_chests(ctx: RunContext[ChatDeps]) -> str:
+async def known_chests(ctx: RunContext[ChatDeps]) -> str:
     """How many chests the agent knows about, so it uses find_item rather than guessing."""
-    count = len(ctx.deps.chests.all())
+    async with ctx.deps.sessions() as db:
+        count = await chests.count_chests(db, ctx.deps.world_id)
     return f'You remember the contents of {count} chests; use find_item to look things up.' if count else ''
 
 
 @agent.instructions
-def recent_events(ctx: RunContext[ChatDeps]) -> str:
+async def recent_events(ctx: RunContext[ChatDeps]) -> str:
     """The last few things that happened, so the agent knows how a job turned out."""
-    events = ctx.deps.journal.recent(RECENT_EVENTS, RECENT_WITHIN_S)
+    async with ctx.deps.sessions() as db:
+        events = await journal.list_events(db, ctx.deps.world_id, RECENT_EVENTS, RECENT_WITHIN_S)
     if not events:
         return ''
-    lines = '\n'.join(f'- {ctx.deps.journal.ago(e.at)}: {e.text}' for e in events)
+    lines = '\n'.join(f'- {journal.ago(e.at)}: {e.text}' for e in reversed(events))
     return f'What happened recently (newest last; use recall for older things):\n{lines}'
 
 

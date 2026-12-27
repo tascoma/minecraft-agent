@@ -13,14 +13,9 @@ FAILED_JOB = {'kind': 'job', 'text': 'getting 20 iron: I only got 3 raw iron.', 
 
 
 @pytest.fixture
-def client(tmp_path, monkeypatch):
-    from app.services import files, journal
-
-    monkeypatch.setattr(files, 'get_settings', lambda: SimpleNamespace(data_dir=tmp_path))
-    journal.get_journal.cache_clear()
+def client(monkeypatch):
     monkeypatch.setattr(chat_service, 'last_reaction', float('-inf'))
-    yield TestClient(app)
-    journal.get_journal.cache_clear()
+    return TestClient(app)
 
 
 def says(text):

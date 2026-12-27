@@ -22,10 +22,11 @@ flowchart TB
         route["POST /chat<br/>GET /places, /chests"]
         agent["Pydantic AI agent"]
         tools["Tools<br/>movement, lookups, jobs,<br/>combat, farming, building, storage"]
-        memory[("Per-world memory<br/>places, chests")]
+        memory[("Postgres<br/>places, chests, notes, journal,<br/>run history, performance")]
         skills["Skills<br/>app/skills/*/SKILL.md"]
     end
 
+    DASH["frontend/ (React)<br/>dashboard"]
     CLAUDE["Claude API<br/>(Haiku 5.5)"]
     logs[("backend/logs/<br/>agent.log, bot.log")]
 
@@ -39,11 +40,13 @@ flowchart TB
     route -->|"reply + actions"| exec
     exec --> MC
     reflex --> MC
+    BOT -->|"status, performance"| BACKEND
+    DASH -->|"GET /api/*"| BACKEND
     conn -.-> logs
     route -.-> logs
 ```
 
-There are two processes, and they split the work like this:
+The bot and the backend do the work, with a dashboard to watch them. The two split the work like this:
 
 | | `bot/` (Node) | `backend/` (Python) |
 |---|---|---|
@@ -226,6 +229,7 @@ bot/
     world.js                 which world this is (seed hash, MC_WORLD, or the server address)
     state.js                 state snapshot sent with each chat
     movements.js             pathfinder rules: no digging, safe drops, doors and gates, protected areas
+    status.js                the bot's condition, inventory and tasks, sent every 2 seconds for the dashboard
     tasks.js                 the current job (one at a time, cancellable, with progress) and the queue behind it
     walk.js                  walking with a time limit, for every walk inside a job or reflex
   reflexes/                  what the bot does by itself
@@ -252,25 +256,37 @@ backend/app/
   core/errors.py             turns failures into chat-friendly error messages
   agents/agent.py            the agent, its instructions, and OUTPUT_TYPES; no model of its own
   agents/models.py           AGENT_MODEL and get_model(): every model goes through Pydantic AI Gateway
-  agents/deps.py             ChatDeps: who's talking, the bot's state, the world's stores
+  agents/deps.py             ChatDeps: who's talking, the bot's state, and how to open a database session
   tools/__init__.py          ACTION_TOOLS and LOOKUP_TOOLS, in prompt order
   tools/<group>.py           tools by kind: movement, gathering, combat, farming, building,
                              storage, travel, trading, memory, places, lookup
   tools/common.py            NO_STATE and saved-place helpers
   skills/<name>/SKILL.md     playbooks the agent loads on demand
   routes/chat.py             thin HTTP endpoints: POST /chat, POST /events, GET /places, /chests
+  routes/monitoring.py       the bot's POST /status and /perf, and the dashboard's GET /api/*
   routes/health.py           GET /health: the backend is up
   services/chat.py           handles chat and events: answers without the agent, the budget, agent runs and replies
   services/world.py          turns the bot's state snapshot into text for the agent
-  services/places.py         named places, saved per world to backend/data/worlds/<id>/places.json
-  services/chests.py         chest contents, saved per world to backend/data/worlds/<id>/chests.json
-  services/journal.py        notes and the journal of what happened, per world (notes.json, journal.json)
+  services/places.py         named places, per world
+  services/chests.py         chest contents, per world
+  services/journal.py        notes and the journal of what happened, per world
   services/budget.py         the spending limit per hour, and the commands handled without Claude past it
   services/commands.py       exact commands and small talk answered without the agent, at any time
-  services/files.py          per-world data file paths and safe JSON writes
+  services/runlog.py         one log line and one database row per message or event handled
+  services/monitoring.py     what the dashboard shows: live status, run stats, performance, logs
   services/memory.py         each player's recent exchanges per world, in memory only
-  schema/chat.py             ChatRequest, ChatResponse, BotAction, BotState
-backend/data/                things the agent remembers between runs, per world (gitignored)
+  schemas/chat.py            ChatRequest, ChatResponse, BotAction, BotState
+  schemas/monitoring.py      the bot's reports and the dashboard's answers
+  schemas/world.py           Place, Chest, Note, Event
+  dependencies/              what routes ask FastAPI for: a database session (db.py), the world id (world.py),
+                             the runs to save after the reply (runs.py), the bot's live status (monitoring.py)
+  databases/session.py       the async database engine and session factory
+  models/                    the tables: world.py (memory), monitoring.py (runs, performance)
+backend/alembic/             database migrations
+frontend/src/
+  api.ts                     types of the dashboard API, and usePoll, which keeps asking for a path
+  views/                     one per tab: Now, Performance, World, Logs
+  components/                charts, cards and controls
 backend/.env                 settings for the backend and the bot (gitignored; template in .env.example)
 backend/pyproject.toml       Python project and deps (uv)
 backend/logs/
@@ -279,9 +295,17 @@ backend/logs/
   bot-console.log            raw bot console output (library warnings)
 ```
 
+### Database sessions
+
+Everything that touches the database is async. The services that read and write it (`places`, `chests`, `journal`, `runlog`, `monitoring`) are functions that take an open session and commit what they change; they never open one. Who opens it depends on how long the work lasts:
+
+- **A request** gets one session through `DbSession`.
+- **An agent run** gets the session factory (`Sessions`, passed on as `ChatDeps.sessions`), and each tool call opens its own short session. Tools can run at the same time and a session can't be shared, and no connection is held while Claude thinks.
+- **Run history** is collected during the request and saved after the reply is sent (`dependencies/runs.py`), so "stop" is answered at once even with the database down.
+
 ### The bot ↔ backend contract
 
-Chat goes through `POST /chat` (below). Besides that, the bot fetches saved places (`GET /places`) and remembered chests (`GET /chests`) when it joins, reports chests as it opens them (`POST /chests`, `DELETE /chests`), and reports what happens (`POST /events`: jobs finished, deaths, trips) for the journal. None of these call Claude.
+Chat goes through `POST /chat` (below). Besides that, the bot fetches saved places (`GET /places`) and remembered chests (`GET /chests`) when it joins, reports chests as it opens them (`POST /chests`, `DELETE /chests`), and reports what happens (`POST /events`: jobs finished, deaths, trips) for the journal. It also posts its condition every 2 seconds (`POST /status`, kept in memory only) and its performance every 5 minutes (`POST /perf`) for the dashboard. None of these call Claude.
 
 ```jsonc
 // request (bot → backend); state is built by bot/core/state.js
@@ -299,7 +323,7 @@ Chat goes through `POST /chat` (below). Besides that, the bot fetches saved plac
 // response (backend → bot)
 { "reply": "Got it!", "actions": [{ "type": "stay", "username": null }],
   "protected_places": [{ "x": -593, "y": 97, "z": -193, "dimension": "overworld" }] }
-// action types (fields in the BotAction docstring, schema/chat.py):
+// action types (fields in the BotAction docstring, schemas/chat.py):
 //   moving:   follow, stay, come, goto, teleport, recover
 //   jobs:     collect, give, make, attack, guard
 //   farming:  hunt, harvest, plant, breed, fish, shear
@@ -310,7 +334,7 @@ Chat goes through `POST /chat` (below). Besides that, the bot fetches saved plac
 
 When something fails, the backend answers with an error status and `{ "error": "Claude is rate limiting me. Try again in a moment." }`. The message is written for the player (`app/core/errors.py`). The bot says it in chat as `Error: ...` and writes the full details to the logs. The bot reports its own failures the same way: backend unreachable or slow, an action that throws, an unexpected crash. Repeats of the same error are muted for 10 seconds.
 
-When adding an action, change both sides together: add the type to `BotAction` in `schema/chat.py` and handle it in `dispatch` in `bot/index.js` (usually by calling a job in `bot/jobs/`). The bot logs a warning for any action type it doesn't know.
+When adding an action, change both sides together: add the type to `BotAction` in `schemas/chat.py` and handle it in `dispatch` in `bot/index.js` (usually by calling a job in `bot/jobs/`). The bot logs a warning for any action type it doesn't know.
 
 ---
 
@@ -321,7 +345,7 @@ When adding an action, change both sides together: add the type to `BotAction` i
 | Must it react within a second, or run constantly? | A **reflex** in `bot/` |
 | Does the player ask for it, or does it need judgment? | A **tool** in the backend, plus an action handler in the bot |
 | Is it a multi-step plan or game knowledge? | A **skill** in `backend/app/skills/` |
-| Does it need to know the world state? | Add it to the snapshot in `bot/core/state.js` and `BotState` in `schema/chat.py` |
+| Does it need to know the world state? | Add it to the snapshot in `bot/core/state.js` and `BotState` in `schemas/chat.py` |
 
 Most functionalities need two or three of these. A typical new action:
 
@@ -400,4 +424,5 @@ If you upgrade `mineflayer-pathfinder` or `prismarine-physics`, check whether it
 - **Portals only on purpose.** The pathfinder treats portal blocks as off-limits, so the bot never wanders into one; going through steps in by hand, and lighting a portal is done from in front of the frame.
 - **Spending is capped:** `BUDGET_DOLLARS_PER_HOUR` (default $0.50) over a rolling hour, priced from each run's tokens (cache reads at a tenth, writes at 1.25×). Past it the agent isn't called; stay, follow and come are matched by keyword instead.
 - **The prompt is ordered for caching:** the tool definitions come first (cached for an hour), then the instructions (notes, saved places, chest count, recent events, from least to most often changed; cached for 5 minutes), then the conversation. The status line, which changes nearly every message, leads the player's message instead, and is dropped from the kept conversation, so a message reuses as much of the last one's prompt as possible.
+- **The basics work without the database:** "stop", "follow me" and "come here" never need it, and a run that can't be saved is only logged. Anything the agent answers needs its memory, so the bot says it can't reach the database.
 - **Mining trips are bounded:** three tries to get down to the ore's height (5 minutes each), then at most six 24-block tunnels.

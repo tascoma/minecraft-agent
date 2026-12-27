@@ -9,7 +9,8 @@ is also fine). Each is a fresh conversation unless it sets "fresh": false (a fol
 before it). Writes the run lines to
 backend/logs/replay-<label>-<time>.log (not agent.log, so it stays out of the real numbers), prints
 the tools called against the ones expected, then feed the file to backend/scripts/token-report.py.
-Uses a temporary data dir, so it never touches saved places, notes or chests.
+Uses its own database (minecraft_agent_replay, emptied each time), so it never touches saved places,
+notes, chests or the dashboard's history.
 """
 import argparse
 import asyncio
@@ -17,12 +18,12 @@ import json
 import logging
 import os
 import sys
-import tempfile
 import time
 from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parents[1]
-os.environ['DATA_DIR'] = tempfile.mkdtemp(prefix='minecraft-agent-replay-')
+DATABASE_URL = 'postgresql://localhost:5432/minecraft_agent_replay'
+os.environ['DATABASE_URL'] = DATABASE_URL
 sys.path[:0] = [str(BACKEND), str(BACKEND / 'tests')]
 
 
@@ -34,12 +35,15 @@ def main() -> None:
     if args.effort:
         os.environ['EFFORT'] = args.effort
 
-    from app.services import chat as chat_service  # imported after the env is set
-    from app.schema.chat import ChatRequest
+    from app.databases.session import SessionLocal, create_database, engine  # imported after the env is set
+    from app.models import Base
+    from app.services import chat as chat_service
+    from app.schemas.chat import ChatRequest
     from app.services.budget import Budget
     from app.services.memory import memory
     from test_world import make_state
 
+    create_database(DATABASE_URL)
     chat_service.budget = Budget(0, chat_service.AGENT_MODEL)  # no limit for the replay
     log_file = BACKEND / 'logs' / f'replay-{args.label}-{time.strftime("%Y%m%dT%H%M%S")}.log'
     log_file.parent.mkdir(exist_ok=True)
@@ -54,13 +58,18 @@ def main() -> None:
 
     async def run_all() -> None:
         nonlocal misses
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.drop_all)
+            await conn.run_sync(Base.metadata.create_all)
         for i, item in enumerate(messages):
             # The status line changes on nearly every real message (position, time, hunger), so it does
             # here too. With one fixed state the cache would look better than it is.
             state = make_state(position={'x': 10 + i * 7, 'y': 64, 'z': -3 - i * 5}, time_of_day=1000 + i * 150, food=20 - i % 7)
             if item.get('fresh', True):
                 memory._conversations.clear()
-            response = await chat_service.handle_chat(ChatRequest(username='Replay', message=item['say'], state=state))
+            response = await chat_service.handle_chat(
+                ChatRequest(username='Replay', message=item['say'], state=state), SessionLocal, runs=[]
+            )
             called = [a.type for a in response.actions]
             records = [json.loads(line.split('run ', 1)[1]) for line in log_file.read_text().splitlines()[-1:]]
             tools = records[0]['tools'] if records else []
