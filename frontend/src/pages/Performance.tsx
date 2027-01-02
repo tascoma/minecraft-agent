@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import type { PerfSample, Range, Run, Stats } from '../api'
-import { usePoll } from '../api'
+import type { PerfSample, Range, Run, Stats } from '../api/client'
+import { usePoll } from '../api/client'
 import { Bars, Chart } from '../components/Chart'
 import { Card, Choices, Empty, Problem, Tile } from '../components/ui'
-import { dateTime, dayLabel, dollars, hourLabel, seconds, when, words } from '../format'
+import { dateTime, dayLabel, dollars, hourLabel, seconds, when, words } from '../utils/format'
 
 const ranges = [['24h', 'Last 24 hours'], ['7d', 'Last 7 days'], ['30d', 'Last 30 days']] as const
 const kinds: Record<string, string> = {

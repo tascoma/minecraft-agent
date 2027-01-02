@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
-import type { Status } from './api'
-import { usePoll } from './api'
-import { Logs } from './views/Logs'
-import { Now } from './views/Now'
-import { Performance } from './views/Performance'
-import { World } from './views/World'
+import type { Status } from './api/client'
+import { usePoll } from './api/client'
+import { Logs } from './pages/Logs'
+import { Now } from './pages/Now'
+import { Performance } from './pages/Performance'
+import { World } from './pages/World'
 
 const views = [['now', 'Now'], ['performance', 'Performance'], ['world', 'World'], ['logs', 'Logs']] as const
 const states = { online: '● Online', connecting: '◐ Connecting', offline: '○ Offline' }
