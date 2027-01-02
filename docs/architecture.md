@@ -285,10 +285,13 @@ backend/app/
 backend/alembic/             database migrations
 frontend/src/
   api/client.ts              types of the dashboard API, and usePoll, which keeps asking for a path
-  pages/                     one per tab: Now, Performance, World, Logs
-  components/                charts, cards and controls
+  pages/                     one per item in the side menu: Now, Performance, World, Logs
+  components/                the side menu and header (Shell.tsx), the app's mark and name (Brand.tsx), icons,
+                             charts, cards and controls
   utils/format.ts            how times, places and costs are written out
-  styles/app.css             the dashboard's styles
+  utils/brand.ts             the app's name and mark
+  styles/                    theme.css (colours and type), shared.css (the same in every home app, like Brand.tsx)
+                             and app.css (only this dashboard)
 backend/.env                 settings for the backend and the bot (gitignored; template in .env.example)
 backend/pyproject.toml       Python project and deps (uv)
 backend/logs/
