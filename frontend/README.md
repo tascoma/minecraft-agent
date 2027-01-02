@@ -12,3 +12,5 @@ npm run lint
 - **Performance**: cost, response times, tools and every message handled; the bot's event loop lag and memory
 - **World**: chests (with item search), saved places, notes and the journal
 - **Logs**: `agent.log` and `bot.log` together, newest first
+
+The folders in `src/` are the same as in the other home apps. The brand guide for look, layout and folders is the ["Home apps design system"](https://claude.ai/artifact/DTBzbZxptsStBzUERtk3Up).

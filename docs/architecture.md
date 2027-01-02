@@ -284,9 +284,11 @@ backend/app/
   models/                    the tables: world.py (memory), monitoring.py (runs, performance)
 backend/alembic/             database migrations
 frontend/src/
-  api.ts                     types of the dashboard API, and usePoll, which keeps asking for a path
-  views/                     one per tab: Now, Performance, World, Logs
+  api/client.ts              types of the dashboard API, and usePoll, which keeps asking for a path
+  pages/                     one per tab: Now, Performance, World, Logs
   components/                charts, cards and controls
+  utils/format.ts            how times, places and costs are written out
+  styles/app.css             the dashboard's styles
 backend/.env                 settings for the backend and the bot (gitignored; template in .env.example)
 backend/pyproject.toml       Python project and deps (uv)
 backend/logs/

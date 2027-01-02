@@ -1,8 +1,8 @@
 import { useDeferredValue, useState } from 'react'
-import type { LogLine } from '../api'
-import { usePoll } from '../api'
+import type { LogLine } from '../api/client'
+import { usePoll } from '../api/client'
 import { Choices, Empty, Problem } from '../components/ui'
-import { when } from '../format'
+import { when } from '../utils/format'
 
 const sources = [['all', 'Both'], ['agent', 'Agent'], ['bot', 'Bot']] as const
 
