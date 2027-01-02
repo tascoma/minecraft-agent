@@ -2,19 +2,20 @@ import { useState } from 'react'
 import type { PerfSample, Range, Run, Stats } from '../api/client'
 import { usePoll } from '../api/client'
 import { Bars, Chart } from '../components/Chart'
-import { Card, Choices, Empty, Problem, Tile } from '../components/ui'
+import { Card, Choices, Empty, Problem, Sign, Tile } from '../components/ui'
 import { dateTime, dayLabel, dollars, hourLabel, seconds, when, words } from '../utils/format'
 
 const ranges = [['24h', 'Last 24 hours'], ['7d', 'Last 7 days'], ['30d', 'Last 30 days']] as const
 const kinds: Record<string, string> = {
   chat: 'agent',
   event: 'reaction',
-  fallback: '⚠ no reply',
-  error: '⚠ failed',
-  over_budget: '⚠ over budget',
+  fallback: 'no reply',
+  error: 'failed',
+  over_budget: 'over budget',
   fast: 'free',
   small_talk: 'free, ignored',
 }
+const failed = ['fallback', 'error', 'over_budget']
 
 function Runs({ runs }: { runs: Run[] }) {
   return (
@@ -27,7 +28,7 @@ function Runs({ runs }: { runs: Run[] }) {
           {runs.map((r) => (
             <tr key={r.id}>
               <td className="nowrap">{when(r.at)}</td>
-              <td className="nowrap">{kinds[r.kind] ?? r.kind}</td>
+              <td className="nowrap">{failed.includes(r.kind) && <><Sign tone="bad" /> </>}{kinds[r.kind] ?? r.kind}</td>
               <td className="message">
                 {r.message ? <div><span className="muted">{r.username}:</span> {r.message}</div> : <span className="muted">{r.username} (text not kept)</span>}
                 {r.reply && <div><span className="muted">bot:</span> {r.reply}</div>}
@@ -79,7 +80,7 @@ export function Performance() {
               <Tile label="Agent runs" value={s.total.agent_runs.toLocaleString()} note={`${s.total.free_runs.toLocaleString()} more messages answered free`} />
               <Tile label="Median response" value={s.total.median_seconds === null ? '–' : seconds(s.total.median_seconds)} />
               <Tile label="Read from cache" value={s.cache_hit_rate === null ? '–' : `${Math.round(s.cache_hit_rate * 100)}%`} note="of input tokens" />
-              <Tile label="Failed runs" value={`${s.total.errors > 0 ? '⚠ ' : ''}${s.total.errors}`} />
+              <Tile label="Failed runs" value={<>{s.total.errors > 0 && <><Sign tone="bad" /> </>}{s.total.errors}</>} />
             </div>
             <div className="grid">
               <Card title={`Cost per ${s.bucket}`}>

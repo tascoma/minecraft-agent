@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { Chest, JournalEvent, Note, Place } from '../api/client'
 import { usePoll } from '../api/client'
-import { Card, Empty, Problem } from '../components/ui'
+import { Card, Empty, Problem, Sign } from '../components/ui'
 import { ago, dimension, place, when, words } from '../utils/format'
 
 export function World({ world }: { world: string }) {
@@ -45,7 +45,7 @@ export function World({ world }: { world: string }) {
         </Card>
         <Card title="Journal" aside={events.data?.length === 200 ? 'newest 200' : undefined} wide>
           {events.data?.length === 0 && <Empty>Nothing has happened in this world yet.</Empty>}
-          <ul className="lines">{events.data?.map((e) => <li key={`${e.at} ${e.text}`}><span>{e.kind === 'death' && '⚠ '}{e.text}</span><time className="muted">{when(e.at)}</time></li>)}</ul>
+          <ul className="lines">{events.data?.map((e) => <li key={`${e.at} ${e.text}`}><span>{e.kind === 'death' && <><Sign tone="bad" /> </>}{e.text}</span><time className="muted">{when(e.at)}</time></li>)}</ul>
         </Card>
       </div>
     </>

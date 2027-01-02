@@ -1,5 +1,14 @@
 import type { ReactNode } from 'react'
 
+const marks = { good: '✓', low: '▲', bad: '!', idle: '–' }
+export type Tone = keyof typeof marks
+
+/** The mark of a state, for beside the words that say it. */
+export const Sign = ({ tone }: { tone: Tone }) => <span className={`sign ${tone}`} aria-hidden="true">{marks[tone]}</span>
+
+/** How something is doing, in one or two words. */
+export const Pill = ({ tone, children }: { tone: Tone; children: ReactNode }) => <span className={`pill ${tone}`}><Sign tone={tone} /> {children}</span>
+
 export function Card({ title, aside, wide, children }: { title: string; aside?: ReactNode; wide?: boolean; children: ReactNode }) {
   return (
     <section className={wide ? 'card wide' : 'card'}>
@@ -12,7 +21,7 @@ export function Card({ title, aside, wide, children }: { title: string; aside?: 
   )
 }
 
-export function Tile({ label, value, note }: { label: string; value: string; note?: string }) {
+export function Tile({ label, value, note }: { label: string; value: ReactNode; note?: string }) {
   return (
     <div className="card tile">
       <div className="muted">{label}</div>
@@ -22,7 +31,7 @@ export function Tile({ label, value, note }: { label: string; value: string; not
   )
 }
 
-/** A bar for "how much is left": blue, then amber and red as it runs low. */
+/** A bar for "how much is left": the app's colour, then amber and red as it runs low. */
 export function Meter({ label, value, max, text }: { label: string; value: number; max: number; text: string }) {
   const share = max > 0 ? Math.min(1, Math.max(0, value / max)) : 0
   const level = share <= 0.25 ? 'critical' : share <= 0.5 ? 'warning' : 'fine'
@@ -31,8 +40,9 @@ export function Meter({ label, value, max, text }: { label: string; value: numbe
       <div className="meter-text">
         <span className="muted">{label}</span>
         <span>
+          {level === 'warning' && <><Sign tone="low" /> </>}
           {text}
-          {level === 'critical' && ' ⚠ low'}
+          {level === 'critical' && <> <Sign tone="bad" /> low</>}
         </span>
       </div>
       <div className={`track ${level}`} role="meter" aria-label={label} aria-valuenow={value} aria-valuemin={0} aria-valuemax={max}>
@@ -64,5 +74,5 @@ export const Empty = ({ children }: { children: ReactNode }) => <p className="em
 /** Why something could not be loaded; nothing when all is well. */
 export function Problem({ of }: { of: { error: string | null }[] }) {
   const error = of.find((poll) => poll.error)?.error
-  return error ? <p className="problem" role="alert">⚠ {error}</p> : null
+  return error ? <p className="problem" role="alert"><Sign tone="bad" /> {error}</p> : null
 }

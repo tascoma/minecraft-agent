@@ -1,0 +1,92 @@
+/* The same in every home app, except the lines marked "app". See frontend/README.md. */
+:root {
+  color-scheme: light dark;
+  --page: #f6f7f9;
+  --surface: #ffffff;
+  --ink: #161a22;
+  --ink-2: #5b6472;
+  --grid: #e6e9ee;
+  --axis: #c5cbd5;
+  --border: #e1e5eb;
+  --good: #0aac23;
+  --warning: #fbb315;
+  --critical: #dc3c3d;
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #a855d8;
+  --series-5: #c98a00;
+  --on-primary: #ffffff;
+  --primary: #3f7a1f; /* app. Behind white text, so the same in dark mode */
+  --accent: #3f7a1f; /* app */
+  --track: #d6ebc9; /* app */
+  --selected: color-mix(in srgb, var(--accent) 11%, transparent);
+  font: 14px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #0c0e12;
+    --surface: #15181e;
+    --ink: #e8eaee;
+    --ink-2: #98a1b0;
+    --grid: #272c35;
+    --axis: #3d4450;
+    --border: #262b34;
+    --series-1: #338ced;
+    --series-2: #e76624;
+    --series-3: #00a888;
+    --series-4: #a663d6;
+    --series-5: #b98000;
+    --accent: #8acb62; /* app */
+    --track: #25471a; /* app */
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--page);
+  color: var(--ink);
+}
+
+button,
+input,
+textarea {
+  padding: 6px 12px;
+  font: inherit;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid var(--axis);
+  border-radius: 6px;
+}
+
+button {
+  font-weight: 500;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--ink-2);
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

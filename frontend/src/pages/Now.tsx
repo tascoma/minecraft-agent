@@ -1,6 +1,6 @@
 import type { JournalEvent, Player, Stack, Status } from '../api/client'
 import { usePoll } from '../api/client'
-import { Card, Empty, Meter, Problem } from '../components/ui'
+import { Card, Empty, Meter, Problem, Sign } from '../components/ui'
 import { ago, dimension, dollars, elapsed, gameClock, place, when, words } from '../utils/format'
 
 const equipmentNames = [['head', 'Head'], ['torso', 'Chest'], ['legs', 'Legs'], ['feet', 'Feet'], ['off-hand', 'Off hand']] as const
@@ -27,7 +27,9 @@ function Tasks({ player }: { player: Player }) {
           <span className="muted">running for {elapsed(task.started_at)}</span>
           {wanted > 0 && (
             <div className="progress">
-              <progress value={done} max={wanted} aria-label="Progress" />
+              <div className="track" role="progressbar" aria-label="Progress" aria-valuenow={done} aria-valuemin={0} aria-valuemax={wanted}>
+                <div style={{ width: `${Math.min(100, (done / wanted) * 100)}%` }} />
+              </div>
               <span>{task.progress}</span>
             </div>
           )}
@@ -64,7 +66,7 @@ function Inventory({ player }: { player: Player }) {
           return (
             <li key={`${i} ${item.name}`}>
               {words(item.name)}
-              <span className="muted">{low && '⚠ '}{wear(item)} left</span>
+              <span className="muted">{low && <><Sign tone="low" /> </>}{wear(item)} left</span>
             </li>
           )
         })}
@@ -95,7 +97,7 @@ function Nearby({ player }: { player: Player }) {
       <ul className="lines">
         {player.nearby_entities.slice(0, 10).map((e, i) => (
           <li key={`${i} ${e.name}`}>
-            <span>{e.kind === 'hostile' && '⚠ '}{e.kind === 'player' ? e.name : words(e.name)}{e.count ? ` × ${e.count}` : ''}</span>
+            <span>{e.kind === 'hostile' && <><Sign tone="low" /> </>}{e.kind === 'player' ? e.name : words(e.name)}{e.count ? ` × ${e.count}` : ''}</span>
             <span className="muted">{e.kind}, {e.distance.toFixed(0)} blocks</span>
           </li>
         ))}
@@ -164,7 +166,7 @@ export function Now({ status, world }: { status: Status | undefined; world: stri
           <ul className="lines">
             {events.data?.map((e) => (
               <li key={`${e.at} ${e.text}`}>
-                <span>{e.kind === 'death' && '⚠ '}{e.text}</span>
+                <span>{e.kind === 'death' && <><Sign tone="bad" /> </>}{e.text}</span>
                 <time className="muted" title={when(e.at)}>{ago(e.at)}</time>
               </li>
             ))}
